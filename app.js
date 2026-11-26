@@ -425,21 +425,22 @@ $("#newListButton").addEventListener("click", () => {
   }
   $("#newListDialog").showModal();
 });
-let connectionPoll = null;
 let instagramAuthenticated = false;
+let instagramBrowsers = [];
 
 async function refreshConnectionStatus() {
   const status = await (await fetch("/api/instagram/status", { cache: "no-store" })).json();
   $("#connectionStatus").textContent = status.authenticated
-    ? `Connected locally as @${status.username}`
+    ? `Using ${status.browser || "browser"} profile ${status.profile || "Default"}`
     : "Not connected yet";
-  $("#connectInstagramButton").textContent = status.authenticated ? "Reconnect Instagram" : "Connect Instagram";
+  $("#connectInstagramButton").textContent = status.authenticated ? "Update browser session" : "Use this browser session";
   instagramAuthenticated = status.authenticated;
   $("#manageButton").innerHTML = status.authenticated
     ? "<span>＋</span><span>Add / edit artists</span>"
     : "<span>＋</span><span>Connect Instagram</span>";
   $("#manageButton").classList.toggle("connect-action", !status.authenticated);
   $("#newListButton").hidden = !status.authenticated;
+  $("#instagramSettingsButton").hidden = !status.authenticated;
   const emptyState = $("#emptyState");
   if (!emptyState.hidden && activeList().handles.length === 0) {
     emptyState.querySelector("p").textContent = status.authenticated
@@ -449,48 +450,59 @@ async function refreshConnectionStatus() {
   return status;
 }
 
+function renderBrowserProfiles(preferredProfile = "") {
+  const browser = instagramBrowsers.find((item) => item.id === $("#instagramBrowser").value);
+  const profileSelect = $("#instagramBrowserProfile");
+  profileSelect.replaceChildren(...(browser?.profiles || []).map((profile) => new Option(profile.name, profile.id)));
+  if (preferredProfile && [...profileSelect.options].some((option) => option.value === preferredProfile)) profileSelect.value = preferredProfile;
+}
+
+async function loadBrowserSettings() {
+  const response = await fetch("/api/instagram/browsers", { cache: "no-store" });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Could not inspect browser profiles");
+  instagramBrowsers = result.browsers || [];
+  const browserSelect = $("#instagramBrowser");
+  browserSelect.replaceChildren(...instagramBrowsers.map((browser) => new Option(browser.name, browser.id)));
+  const preferredBrowser = instagramBrowsers.some((browser) => browser.id === result.selectedBrowser)
+    ? result.selectedBrowser
+    : instagramBrowsers[0]?.id;
+  if (preferredBrowser) browserSelect.value = preferredBrowser;
+  renderBrowserProfiles(result.selectedProfile);
+}
+
 async function openInstagramSettings() {
   $("#instagramDialog").showModal();
   $("#connectionActivity").textContent = "";
   try {
-    await refreshConnectionStatus();
+    await Promise.all([refreshConnectionStatus(), loadBrowserSettings()]);
   } catch {
     $("#connectionStatus").textContent = "Could not read connection status";
   }
 }
 
+$("#instagramBrowser").addEventListener("change", () => renderBrowserProfiles());
+$("#instagramSettingsButton").addEventListener("click", openInstagramSettings);
+
 $("#settingsButton").addEventListener("click", () => $("#aboutDialog").showModal());
 $("#connectInstagramButton").addEventListener("click", async () => {
   const button = $("#connectInstagramButton");
   button.disabled = true;
-  $("#connectionActivity").textContent = "Opening the secure local login window…";
+  $("#connectionActivity").textContent = "Checking the selected browser profile…";
   try {
-    const response = await fetch("/api/instagram/login", { method: "POST" });
+    const response = await fetch("/api/instagram/browser", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ browser: $("#instagramBrowser").value, profile: $("#instagramBrowserProfile").value })
+    });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not open Instagram login");
-    $("#connectionActivity").textContent = "Finish signing in in the separate window. This page will update automatically.";
-    clearInterval(connectionPoll);
-    let checks = 0;
-    connectionPoll = setInterval(async () => {
-      checks += 1;
-      try {
-        const status = await refreshConnectionStatus();
-        if (status.authenticated) {
-          clearInterval(connectionPoll);
-          connectionPoll = null;
-          button.disabled = false;
-          $("#connectionActivity").textContent = "Connected. You can close this panel.";
-        } else if (checks >= 120) {
-          clearInterval(connectionPoll);
-          connectionPoll = null;
-          button.disabled = false;
-          $("#connectionActivity").textContent = "Still not connected. You can try again whenever you’re ready.";
-        }
-      } catch {}
-    }, 1500);
+    if (!response.ok) throw new Error(result.error || "Could not use that browser profile");
+    await refreshConnectionStatus();
+    $("#connectionActivity").textContent = "Connected. No password or two-factor code is needed.";
   } catch (error) {
-    button.disabled = false;
     $("#connectionActivity").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 });
 $("#manageButton").addEventListener("click", async () => {
@@ -509,13 +521,6 @@ document.querySelectorAll(".dialog-close").forEach((button) => {
   button.addEventListener("click", () => button.closest("dialog").close());
 });
 document.querySelectorAll("dialog").forEach((dialog) => {
-  dialog.addEventListener("close", () => {
-    if (dialog.id === "instagramDialog" && connectionPoll) {
-      clearInterval(connectionPoll);
-      connectionPoll = null;
-      $("#connectInstagramButton").disabled = false;
-    }
-  });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });

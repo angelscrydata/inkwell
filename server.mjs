@@ -126,7 +126,7 @@ async function scrapeApify(handle, limit) {
 
 async function scrapeInstaloader(handle, { limit = 24, before = "", after = "" } = {}) {
   const python = join(root, ".venv", "bin", "python");
-  const script = join(root, "scripts", "instaloader-fetch.py");
+  const script = join(root, "scripts", "gallery-fetch.py");
   const args = [script, handle, "--limit", String(Math.max(1, Math.min(100, Number(limit) || 24)))];
   if (before) args.push("--before", before);
   if (after) args.push("--after", after);
@@ -149,16 +149,17 @@ async function scrapeInstaloader(handle, { limit = 24, before = "", after = "" }
     if (/ProfileNotExistsException/.test(detail)) {
       const exists = await publicInstagramProfileExists(handle);
       if (exists === true) {
-        throw new Error(`@${handle} exists, but Instagram blocked Instaloader from reading its posts. Open Instagram in your browser and check for a security prompt, then wait a little before trying again.`);
+        throw new Error(`@${handle} exists, but the selected browser session could not read its posts. Check the Instagram browser setting and try again.`);
       }
       if (exists === false) throw new Error(`Instagram could not find @${handle}. Check the spelling and try again.`);
-      throw new Error(`Instagram would not let Instaloader verify @${handle}. This does not necessarily mean the profile is missing; try again later.`);
+      throw new Error(`Instagram would not let the local fetcher verify @${handle}. This does not necessarily mean the profile is missing; try again later.`);
     }
     if (/feedback_required|checkpoint_required|challenge_required/i.test(detail)) {
       throw new Error("Instagram temporarily blocked automated access for this session. Open Instagram in your browser, complete any security prompt, and try again later.");
     }
     if (/timed out/i.test(detail)) throw new Error("Instagram took too long to respond. Try again in a few minutes.");
-    throw new Error("Instagram could not be reached through Instaloader. Try again later.");
+    const lastLine = String(error.stderr || "").trim().split(/\r?\n/).at(-1);
+    throw new Error(lastLine || "Instagram could not be reached through the selected browser session.");
   }
 }
 
@@ -182,7 +183,7 @@ async function publicInstagramProfileExists(handle) {
 }
 
 async function scrapeInstagram(handle, options = {}) {
-  const source = (process.env.INSTAGRAM_SOURCE || "instaloader").toLowerCase();
+  const source = (process.env.INSTAGRAM_SOURCE || "gallery-dl").toLowerCase();
   return source === "apify" ? scrapeApify(handle, options.limit) : scrapeInstaloader(handle, options);
 }
 
@@ -200,21 +201,54 @@ async function getInstagramPosts(handle, force = false) {
     if (posts.length > 0) return { posts, cached: true, fetchedAt: entry.fetchedAt };
   }
 
-  const initialLimit = Number(process.env.INSTALOADER_POST_LIMIT || process.env.APIFY_POST_LIMIT || 24);
+  const initialLimit = Number(process.env.INSTAGRAM_POST_LIMIT || process.env.INSTALOADER_POST_LIMIT || process.env.APIFY_POST_LIMIT || 24);
   const posts = await scrapeInstagram(handle, { limit: initialLimit });
   const fetchedAt = new Date().toISOString();
   cache.artists[handle] = { fetchedAt, postIds: posts.map((post) => post.id) };
   await writeFile(cacheFile, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
-  return { posts, cached: false, fetchedAt, source: process.env.INSTAGRAM_SOURCE || "instaloader" };
+  return { posts, cached: false, fetchedAt, source: process.env.INSTAGRAM_SOURCE || "gallery-dl" };
 }
 
 async function getInstagramStatus() {
   try {
-    const { stdout } = await execFileAsync(join(root, ".venv", "bin", "python"), [join(root, "scripts", "instagram-session.py")], { cwd: root, timeout: 10_000 });
-    return JSON.parse(stdout);
+    const env = await readLocalEnv();
+    const browser = env.INSTAGRAM_BROWSER || "";
+    const profile = env.INSTAGRAM_BROWSER_PROFILE || "Default";
+    if (!browser) return { source: "gallery-dl", authenticated: false, username: null };
+    const { stdout } = await execFileAsync(join(root, ".venv", "bin", "python"), [join(root, "scripts", "instagram-browser.py"), "--browser", browser, "--profile", profile], { cwd: root, timeout: 30_000 });
+    return { source: "gallery-dl", username: env.INSTAGRAM_USERNAME || null, ...JSON.parse(stdout) };
   } catch {
-    return { source: "instaloader", authenticated: false, username: null };
+    return { source: "gallery-dl", authenticated: false, username: null };
   }
+}
+
+async function readLocalEnv() {
+  const values = {};
+  try {
+    for (const line of (await readFile(join(root, ".env"), "utf8")).split(/\r?\n/)) {
+      if (line && !line.trimStart().startsWith("#") && line.includes("=")) {
+        const [key, ...parts] = line.split("=");
+        values[key.trim()] = parts.join("=").trim();
+      }
+    }
+  } catch {}
+  return values;
+}
+
+async function updateLocalEnv(updates) {
+  const envPath = join(root, ".env");
+  let lines = [];
+  try { lines = (await readFile(envPath, "utf8")).split(/\r?\n/); } catch {}
+  const remaining = { ...updates };
+  const output = lines.filter((line) => line !== "").map((line) => {
+    const key = line.includes("=") && !line.trimStart().startsWith("#") ? line.split("=", 1)[0].trim() : "";
+    if (!(key in remaining)) return line;
+    const replacement = `${key}=${remaining[key]}`;
+    delete remaining[key];
+    return replacement;
+  });
+  for (const [key, value] of Object.entries(remaining)) output.push(`${key}=${value}`);
+  await writeFile(envPath, `${output.join("\n")}\n`, { mode: 0o600 });
 }
 
 createServer(async (request, response) => {
@@ -249,6 +283,33 @@ createServer(async (request, response) => {
 
   if (url.pathname === "/api/instagram/status" && request.method === "GET") {
     sendJson(response, 200, await getInstagramStatus());
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/browsers" && request.method === "GET") {
+    try {
+      const env = await readLocalEnv();
+      const { stdout } = await execFileAsync(join(root, ".venv", "bin", "python"), [join(root, "scripts", "instagram-browser.py"), "--list"], { cwd: root, timeout: 15_000 });
+      sendJson(response, 200, { ...JSON.parse(stdout), selectedBrowser: env.INSTAGRAM_BROWSER || "", selectedProfile: env.INSTAGRAM_BROWSER_PROFILE || "Default" });
+    } catch (error) {
+      sendJson(response, 500, { error: "Could not inspect local browser profiles." });
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/browser" && request.method === "POST") {
+    try {
+      const { browser, profile } = JSON.parse(await readRequestBody(request));
+      if (!/^[a-z0-9_-]+$/i.test(browser || "") || !/^[a-zA-Z0-9 _.-]+$/.test(profile || "")) throw new Error("Choose a valid browser profile.");
+      const { stdout } = await execFileAsync(join(root, ".venv", "bin", "python"), [join(root, "scripts", "instagram-browser.py"), "--browser", browser, "--profile", profile], { cwd: root, timeout: 30_000 });
+      const status = JSON.parse(stdout);
+      if (!status.authenticated) throw new Error("That browser profile is not logged into Instagram.");
+      await updateLocalEnv({ INSTAGRAM_SOURCE: "gallery-dl", INSTAGRAM_BROWSER: browser, INSTAGRAM_BROWSER_PROFILE: profile });
+      sendJson(response, 200, { saved: true, ...status });
+    } catch (error) {
+      const detail = String(error.stderr || error.message || "").trim().split(/\r?\n/).at(-1);
+      sendJson(response, 400, { error: detail || "Could not use that browser profile." });
+    }
     return;
   }
 
@@ -295,7 +356,7 @@ createServer(async (request, response) => {
         }
       }
       if (collected.length === 0) throw new Error(errors[0]?.error || "No additional posts were found.");
-      sendJson(response, 200, { posts: collected, errors, source: "instaloader" });
+      sendJson(response, 200, { posts: collected, errors, source: "gallery-dl" });
     } catch (error) {
       sendJson(response, 502, { error: error.message });
     }

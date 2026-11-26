@@ -6,7 +6,7 @@ A locally runnable browser prototype for scrolling chronological posts from cura
 
 Requires Node.js 20.6 or newer.
 
-On this Mac, double-click **Tattoo Inspo Feed** on the Desktop. The launcher sets up Instaloader if needed, starts the local server, and opens the feed—without asking for credentials. To connect Instagram, choose **Connect Instagram** in the left rail. A clearly labelled one-time Instaloader window handles the password and any two-factor code; the website and repository never receive them.
+On this Mac, double-click **Tattoo Inspo Feed** on the Desktop. The launcher sets up the local fetcher if needed, starts the server, and opens the feed. To connect Instagram, choose **Connect Instagram** in the left rail, then select a browser and browser profile where you are already signed in. The Inkwell reads only that profile's Instagram cookies and never asks for your password or two-factor code.
 
 Or launch it manually:
 
@@ -16,27 +16,25 @@ npm start
 
 Then open [http://localhost:4173](http://localhost:4173).
 
-No packages or build step are required. Lists, selected layout, and saved posts are stored in the repo at `data/state.json` by the local Node server.
+The launcher installs the small Python fetcher dependencies on its first run. Lists, selected layout, and saved posts are stored in the repo at `data/state.json` by the local Node server.
 
 ## Connect real Instagram posts
 
-The default fetcher is now the free, local Instaloader tool. Public profile pictures often work anonymously, but Instagram commonly blocks anonymous post history. Connect a local session with:
+The default fetcher is the free, local `gallery-dl` tool. It imports an existing Instagram session from a browser profile, fetches public posts, and immediately caches the post data and media in this repository. Use the browser/profile selectors in the app; no terminal login is required.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install instaloader
-npm run instagram:login --username=YOUR_INSTAGRAM_HANDLE
+.venv/bin/python -m pip install gallery-dl browser-cookie3
 ```
 
-Instaloader asks for the password and any two-factor code directly in the terminal, then stores its session in the standard Instaloader config directory on this Mac. The app never receives or stores the password. Add the same handle to `.env`:
+The selected browser and internal profile directory are saved in the ignored `.env` file:
 
 ```text
-INSTAGRAM_SOURCE=instaloader
-INSTAGRAM_USERNAME=YOUR_INSTAGRAM_HANDLE
-INSTALOADER_POST_LIMIT=24
+INSTAGRAM_SOURCE=gallery-dl
+INSTAGRAM_BROWSER=comet
+INSTAGRAM_BROWSER_PROFILE=Default
 ```
 
-Restart the app after changing `.env`. **Load more posts** fetches the next older batch for the enabled artists and caches the results in the repo.
+You normally do not need to edit these values by hand. **Load more posts** fetches the next older batch for the enabled artists and caches the results in the repo.
 
 ### Optional Apify fallback
 

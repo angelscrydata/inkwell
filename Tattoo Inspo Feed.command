@@ -13,7 +13,12 @@ echo
 if [[ ! -x ".venv/bin/python" ]]; then
   echo "Setting up the free local Instagram fetcher (one time only)..."
   python3 -m venv .venv || exit 1
-  .venv/bin/python -m pip install instaloader || exit 1
+  echo
+fi
+
+if ! .venv/bin/python -c "import gallery_dl, browser_cookie3" 2>/dev/null; then
+  echo "Installing the local Instagram fetcher (one time only)..."
+  .venv/bin/python -m pip install gallery-dl browser-cookie3 || exit 1
   echo
 fi
 
