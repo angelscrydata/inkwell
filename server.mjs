@@ -140,9 +140,45 @@ async function scrapeInstaloader(handle, { limit = 24, before = "", after = "" }
     }
   } catch {}
   const env = { ...process.env, ...localEnv };
-  const { stdout } = await execFileAsync(python, args, { cwd: root, env, maxBuffer: 20 * 1024 * 1024, timeout: 180_000 });
-  const payload = JSON.parse(stdout);
-  return normalizeInstagramItems(payload.posts, handle);
+  try {
+    const { stdout } = await execFileAsync(python, args, { cwd: root, env, maxBuffer: 20 * 1024 * 1024, timeout: 180_000 });
+    const payload = JSON.parse(stdout);
+    return normalizeInstagramItems(payload.posts, handle);
+  } catch (error) {
+    const detail = `${error.stderr || ""}\n${error.message || ""}`;
+    if (/ProfileNotExistsException/.test(detail)) {
+      const exists = await publicInstagramProfileExists(handle);
+      if (exists === true) {
+        throw new Error(`@${handle} exists, but Instagram blocked Instaloader from reading its posts. Open Instagram in your browser and check for a security prompt, then wait a little before trying again.`);
+      }
+      if (exists === false) throw new Error(`Instagram could not find @${handle}. Check the spelling and try again.`);
+      throw new Error(`Instagram would not let Instaloader verify @${handle}. This does not necessarily mean the profile is missing; try again later.`);
+    }
+    if (/feedback_required|checkpoint_required|challenge_required/i.test(detail)) {
+      throw new Error("Instagram temporarily blocked automated access for this session. Open Instagram in your browser, complete any security prompt, and try again later.");
+    }
+    if (/timed out/i.test(detail)) throw new Error("Instagram took too long to respond. Try again in a few minutes.");
+    throw new Error("Instagram could not be reached through Instaloader. Try again later.");
+  }
+}
+
+async function publicInstagramProfileExists(handle) {
+  try {
+    const response = await fetch(`https://www.instagram.com/${encodeURIComponent(handle)}/`, {
+      headers: { "user-agent": "curl/8.7.1" },
+      redirect: "follow"
+    });
+    if (response.status === 404) return false;
+    if (!response.ok) return null;
+    const html = await response.text();
+    return html.includes(`instagram://user?username=${handle}`)
+      || html.includes(`instagram.com/_u/${handle}/`)
+      || html.includes(`&#064;${handle}`)
+      || html.includes(`\\u0040${handle}`)
+      || html.includes(`<link rel="canonical" href="https://www.instagram.com/${handle}/"`);
+  } catch {
+    return null;
+  }
 }
 
 async function scrapeInstagram(handle, options = {}) {
