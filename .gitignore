@@ -3,3 +3,6 @@
 .tattoo-feed.log
 __pycache__/
 *.py[cod]
+data/cache.json
+data/posts.json
+data/media/
