@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e9e5dc" />
+    <title>Tattoo feed</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Tattoo feed home">
+        <img src="assets/heart-eye-logo.png" alt="" />
+        <span class="brand-title">Tattoo Inspo Feed</span>
+      </a>
+      <button class="icon-button" id="settingsButton" aria-label="About this app">?</button>
+    </header>
+
+    <main id="top">
+      <aside class="sidebar" aria-label="Feed lists">
+        <div>
+          <p class="eyebrow">Your collections</p>
+          <nav id="listNav" class="list-nav"></nav>
+          <button class="text-button" id="newListButton" hidden><span>＋</span><span>New list</span></button>
+          <button class="text-button connect-action" id="manageButton"><span>＋</span><span>Connect Instagram</span></button>
+        </div>
+      </aside>
+      <div
+        id="sidebarResizeHandle"
+        class="sidebar-resize-handle"
+        role="separator"
+        aria-label="Resize collections sidebar"
+        aria-orientation="vertical"
+        aria-valuemin="190"
+        aria-valuemax="520"
+        tabindex="0"
+      ></div>
+      <section class="feed-shell">
+        <div class="feed-heading">
+          <div class="heading-copy">
+            <p class="eyebrow" id="listKicker">CURRENT LIST /</p>
+            <h1 id="listTitle">All artists</h1>
+            <p class="subhead" id="listSummary"></p>
+          </div>
+          <div class="view-controls">
+            <div class="width-control" role="group" aria-label="Posts per row">
+              <span>POSTS WIDE</span>
+              <button type="button" data-columns="1">1</button>
+              <button type="button" data-columns="2">2</button>
+              <button type="button" data-columns="3">3</button>
+              <button type="button" data-columns="4">4</button>
+            </div>
+            <label class="search-wrap">
+              <span class="sr-only">Search captions and artists</span>
+              <input id="searchInput" type="search" placeholder="Search the feed" />
+              <span aria-hidden="true">⌕</span>
+            </label>
+            <label class="flash-toggle">
+              <input id="flashOnly" type="checkbox" />
+              <span class="toggle-track"><span></span></span>
+              Flash only
+            </label>
+            <label class="flash-toggle">
+              <input id="blackAndWhite" type="checkbox" />
+              <span class="toggle-track"><span></span></span>
+              Black &amp; white
+            </label>
+            <details class="date-filter">
+              <summary>Date range</summary>
+              <div>
+                <label>From<input id="dateFrom" type="date" /></label>
+                <label>To<input id="dateTo" type="date" /></label>
+                <button id="clearDates" type="button">Clear dates</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="feed-body">
+          <div class="date-rule"><span id="feedDate">LATEST FIRST</span></div>
+          <div id="feed" class="feed-grid" aria-live="polite"></div>
+          <div id="emptyState" class="empty-state" hidden>
+            <h2>No artists yet</h2>
+            <p>Use “Add / edit artists” to fetch a real public Instagram account.</p>
+          </div>
+          <div class="load-more-wrap">
+            <button id="loadMoreButton" type="button">Load more posts</button>
+            <p id="loadMoreStatus" role="status"></p>
+          </div>
+          <div
+            id="feedResizeHandle"
+            class="feed-resize-handle"
+            role="separator"
+            aria-label="Resize post feed"
+            aria-orientation="vertical"
+            aria-valuemin="520"
+            tabindex="0"
+          ></div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="newListDialog">
+      <form method="dialog" id="newListForm">
+        <button class="dialog-close" type="button" aria-label="Close">×</button>
+        <p class="eyebrow">NEW COLLECTION</p>
+        <h2>Make a list</h2>
+        <label>List name<input name="name" required maxlength="28" placeholder="e.g. Calgary artists" /></label>
+        <label>Instagram handles <textarea name="handles" rows="4" placeholder="One per line, @ optional"></textarea></label>
+        <p class="form-note">You can add real public Instagram accounts after creating the list.</p>
+        <button class="primary-button" value="default" type="submit">Create list</button>
+      </form>
+    </dialog>
+
+    <dialog id="manageDialog">
+      <form method="dialog" id="manageForm">
+        <button class="dialog-close" type="button" aria-label="Close">×</button>
+        <p class="eyebrow">CURRENT LIST</p>
+        <h2 id="manageTitle">Add artists</h2>
+        <div id="artistChips" class="artist-chips"></div>
+        <label>Add a handle
+          <span class="inline-field"><input name="handle" placeholder="@artistname" /><button type="button" id="addArtistButton">Add</button></span>
+        </label>
+        <p id="artistStatus" class="artist-status" role="status"></p>
+        <p class="form-note">Adding a handle fetches and caches its public Instagram posts locally with Instaloader, then saves the artist to <code>data/state.json</code>.</p>
+        <button class="primary-button" id="doneManageButton" type="button">Done</button>
+      </form>
+    </dialog>
+
+    <dialog id="aboutDialog">
+      <form method="dialog">
+        <button class="dialog-close" type="button" aria-label="Close">×</button>
+        <p class="eyebrow">ABOUT</p>
+        <h2>Tattoo inspo feed</h2>
+        <p>A quiet, chronological place to keep up with tattoo artists without getting pulled into the rest of Instagram.</p>
+        <p>Make collections, filter for flash, choose your layout, browse carousels, and search by date. Lists, cached posts, images, and layout preferences stay with this project on your Mac.</p>
+        <button class="primary-button" value="default">Got it</button>
+      </form>
+    </dialog>
+
+    <dialog id="instagramDialog">
+      <form method="dialog">
+        <button class="dialog-close" type="button" aria-label="Close">×</button>
+        <p class="eyebrow">LOCAL CONNECTION</p>
+        <h2>Instagram setup</h2>
+        <p>Posts are fetched and cached on this Mac. Connecting once makes public post history and profile pictures much more reliable.</p>
+        <section class="connection-card" aria-labelledby="connectionTitle">
+          <p class="eyebrow" id="connectionTitle">INSTAGRAM CONNECTION</p>
+          <strong id="connectionStatus">Checking local session…</strong>
+          <p id="connectionHelp">This opens Instaloader’s own one-time prompt in a separate window. Your password and two-factor code never touch this website or repository.</p>
+          <button id="connectInstagramButton" class="connection-button" type="button">Connect Instagram</button>
+          <p id="connectionActivity" class="connection-activity" role="status"></p>
+        </section>
+        <button class="primary-button" value="default">Got it</button>
+      </form>
+    </dialog>
+
+    <template id="postTemplate">
+      <article class="post-card">
+        <div class="art-frame">
+          <a class="art-link" target="_blank" rel="noreferrer"><div class="tattoo-art" aria-hidden="true"></div><span class="flash-stamp">FLASH</span></a>
+          <div class="carousel-controls" hidden>
+            <button class="carousel-prev" type="button" aria-label="Previous image">prev</button>
+            <span class="carousel-count" aria-live="polite"></span>
+            <button class="carousel-next" type="button" aria-label="Next image">next</button>
+          </div>
+        </div>
+        <div class="post-meta">
+          <div class="artist-row"><span class="avatar"></span><a class="artist-profile-link" target="_blank" rel="noreferrer"><strong class="artist-name"></strong><span class="handle"></span></a><time></time></div>
+          <p class="caption"></p>
+          <div class="post-actions"><button class="save-button" aria-label="Save post">♡</button><span class="tags"></span></div>
+        </div>
+      </article>
+    </template>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

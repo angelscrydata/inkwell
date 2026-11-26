@@ -1,0 +1,13 @@
+{
+  "name": "tattoo-inspo-feed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A chronological tattoo artist feed for the browser.",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "import:carousels": "node --env-file-if-exists=.env scripts/import-last-apify-run.mjs",
+    "import:profiles": "node --env-file-if-exists=.env scripts/import-profile-pictures.mjs",
+    "instagram:login": ".venv/bin/instaloader --login=$npm_config_username"
+  }
+}

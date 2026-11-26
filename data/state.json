@@ -1,0 +1,15 @@
+{
+  "lists": [{ "id": "all", "name": "All artists", "handles": [] }],
+  "active": "all",
+  "activeView": "all",
+  "savedPosts": [],
+  "starredArtists": [],
+  "artistTags": {},
+  "hiddenArtists": [],
+  "pages": {},
+  "columns": 3,
+  "feedWidth": 0,
+  "feedWidthVersion": 3,
+  "sidebarWidth": 0,
+  "blackAndWhite": false
+}

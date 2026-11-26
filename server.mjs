@@ -1,0 +1,282 @@
+import { createServer } from "node:http";
+import { execFile } from "node:child_process";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { promisify } from "node:util";
+
+const root = new URL("./", import.meta.url).pathname;
+const port = Number(process.env.PORT || 4173);
+const stateFile = join(root, "data", "state.json");
+const postsFile = join(root, "data", "posts.json");
+const cacheFile = join(root, "data", "cache.json");
+const mediaDirectory = join(root, "data", "media");
+const execFileAsync = promisify(execFile);
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+
+function sendJson(response, status, value) {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.end(JSON.stringify(value));
+}
+
+async function readRequestBody(request) {
+  let body = "";
+  for await (const chunk of request) {
+    body += chunk;
+    if (body.length > 1_000_000) throw new Error("Request too large");
+  }
+  return body;
+}
+
+async function readJsonFile(file, fallback) {
+  try { return JSON.parse(await readFile(file, "utf8")); }
+  catch { return fallback; }
+}
+
+function safeId(value) {
+  return String(value || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "-");
+}
+
+async function cacheImage(remoteUrl, id) {
+  if (!remoteUrl) return null;
+  const response = await fetch(remoteUrl);
+  if (!response.ok) return remoteUrl;
+  const contentType = response.headers.get("content-type") || "image/jpeg";
+  const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
+  const filename = `${safeId(id)}.${extension}`;
+  await mkdir(mediaDirectory, { recursive: true });
+  await writeFile(join(mediaDirectory, filename), Buffer.from(await response.arrayBuffer()));
+  return `/data/media/${filename}`;
+}
+
+async function normalizeInstagramItems(items, handle) {
+  if (!Array.isArray(items) || items.length === 0) throw new Error(`No public posts found for @${handle}.`);
+  const normalized = [];
+  const cachedAvatars = new Map();
+  for (const item of items) {
+    const id = safeId(item.id || item.shortCode || item.url);
+    const remoteImage = item.displayUrl || item.imageUrl || item.thumbnailUrl || item.images?.[0];
+    const childImages = Array.isArray(item.childPosts) ? item.childPosts.map((child) => child.displayUrl || child.imageUrl || child.thumbnailUrl).filter(Boolean) : [];
+    const listedImages = Array.isArray(item.images) ? item.images.filter(Boolean) : [];
+    const remoteImages = [...new Set(listedImages.length > 1 ? listedImages : childImages.length > 1 ? childImages : [remoteImage].filter(Boolean))];
+    if (remoteImages.length === 0) continue;
+    const imageUrls = await Promise.all(remoteImages.map((url, index) => cacheImage(url, `${id}-${index + 1}`)));
+    const normalizedHandle = (item.ownerUsername || item.username || handle).toLowerCase();
+    const remoteAvatar = item.ownerProfilePicUrl || item.profilePicUrl || item.owner?.profilePicUrl;
+    if (remoteAvatar && !cachedAvatars.has(normalizedHandle)) {
+      cachedAvatars.set(normalizedHandle, await cacheImage(remoteAvatar, `avatar-${normalizedHandle}`));
+    }
+    normalized.push({
+      id: `ig-${id}`,
+      handle: normalizedHandle,
+      name: item.ownerFullName || item.fullName || item.ownerUsername || handle,
+      date: item.timestamp || item.takenAt || item.createdAt || new Date().toISOString(),
+      caption: item.caption || "",
+      tags: Array.isArray(item.hashtags) ? item.hashtags.slice(0, 3).join(" · ") : "instagram",
+      flash: /\bflash\b/i.test(item.caption || ""),
+      ratio: "4/5",
+      imageUrl: imageUrls[0],
+      imageUrls,
+      avatarUrl: cachedAvatars.get(normalizedHandle) || null,
+      permalink: item.url || `https://www.instagram.com/p/${item.shortCode || ""}/`
+    });
+  }
+
+  if (normalized.length === 0) {
+    const actorError = items.find((item) => item.error);
+    const detail = actorError?.errorDescription || actorError?.error;
+    throw new Error(detail ? `Instagram scraper returned no posts: ${detail}` : `No usable public posts found for @${handle}.`);
+  }
+
+  const existing = await readJsonFile(postsFile, []);
+  const ids = new Set(normalized.map((post) => post.id));
+  const merged = [...normalized, ...existing.filter((post) => !ids.has(post.id))];
+  merged.forEach((post) => {
+    if (!post.avatarUrl && cachedAvatars.has(post.handle)) post.avatarUrl = cachedAvatars.get(post.handle);
+  });
+  await writeFile(postsFile, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+  return normalized;
+}
+
+async function scrapeApify(handle, limit) {
+  const token = process.env.APIFY_TOKEN;
+  if (!token) {
+    const error = new Error("Apify is not connected. Add APIFY_TOKEN to .env and restart the server.");
+    error.status = 503;
+    throw error;
+  }
+  const actor = process.env.APIFY_ACTOR || "apify~instagram-scraper";
+  const postLimit = Math.max(1, Math.min(100, Number(limit || process.env.APIFY_POST_LIMIT || 12)));
+  const endpoint = `https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=180`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      directUrls: [`https://www.instagram.com/${handle}/`],
+      resultsType: "posts",
+      resultsLimit: postLimit,
+      searchType: "user",
+      searchLimit: 1,
+      addParentData: true
+    })
+  });
+  if (!response.ok) throw new Error(`Instagram scraper failed (${response.status}). Check the Apify run log.`);
+  const items = await response.json();
+  return normalizeInstagramItems(items, handle);
+}
+
+async function scrapeInstaloader(handle, { limit = 24, before = "", after = "" } = {}) {
+  const python = join(root, ".venv", "bin", "python");
+  const script = join(root, "scripts", "instaloader-fetch.py");
+  const args = [script, handle, "--limit", String(Math.max(1, Math.min(100, Number(limit) || 24)))];
+  if (before) args.push("--before", before);
+  if (after) args.push("--after", after);
+  const localEnv = {};
+  try {
+    for (const line of (await readFile(join(root, ".env"), "utf8")).split(/\r?\n/)) {
+      if (line && !line.trimStart().startsWith("#") && line.includes("=")) {
+        const [key, ...parts] = line.split("=");
+        localEnv[key.trim()] = parts.join("=").trim();
+      }
+    }
+  } catch {}
+  const env = { ...process.env, ...localEnv };
+  const { stdout } = await execFileAsync(python, args, { cwd: root, env, maxBuffer: 20 * 1024 * 1024, timeout: 180_000 });
+  const payload = JSON.parse(stdout);
+  return normalizeInstagramItems(payload.posts, handle);
+}
+
+async function scrapeInstagram(handle, options = {}) {
+  const source = (process.env.INSTAGRAM_SOURCE || "instaloader").toLowerCase();
+  return source === "apify" ? scrapeApify(handle, options.limit) : scrapeInstaloader(handle, options);
+}
+
+async function getInstagramPosts(handle, force = false) {
+  const cacheHours = Math.max(0, Number(process.env.APIFY_CACHE_HOURS || 24));
+  const cache = await readJsonFile(cacheFile, { artists: {} });
+  cache.artists ||= {};
+  const entry = cache.artists[handle];
+  const fresh = entry && Date.now() - new Date(entry.fetchedAt).getTime() < cacheHours * 60 * 60 * 1000;
+
+  if (!force && fresh) {
+    const allPosts = await readJsonFile(postsFile, []);
+    const ids = new Set(entry.postIds || []);
+    const posts = allPosts.filter((post) => ids.has(post.id) && post.imageUrl);
+    if (posts.length > 0) return { posts, cached: true, fetchedAt: entry.fetchedAt };
+  }
+
+  const initialLimit = Number(process.env.INSTALOADER_POST_LIMIT || process.env.APIFY_POST_LIMIT || 24);
+  const posts = await scrapeInstagram(handle, { limit: initialLimit });
+  const fetchedAt = new Date().toISOString();
+  cache.artists[handle] = { fetchedAt, postIds: posts.map((post) => post.id) };
+  await writeFile(cacheFile, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
+  return { posts, cached: false, fetchedAt, source: process.env.INSTAGRAM_SOURCE || "instaloader" };
+}
+
+async function getInstagramStatus() {
+  try {
+    const { stdout } = await execFileAsync(join(root, ".venv", "bin", "python"), [join(root, "scripts", "instagram-session.py")], { cwd: root, timeout: 10_000 });
+    return JSON.parse(stdout);
+  } catch {
+    return { source: "instaloader", authenticated: false, username: null };
+  }
+}
+
+createServer(async (request, response) => {
+  const url = new URL(request.url, `http://${request.headers.host}`);
+
+  if (url.pathname === "/api/state") {
+    try {
+      if (request.method === "GET") {
+        sendJson(response, 200, JSON.parse(await readFile(stateFile, "utf8")));
+        return;
+      }
+      if (request.method === "POST") {
+        const state = JSON.parse(await readRequestBody(request));
+        if (!Array.isArray(state.lists) || typeof state.active !== "string") throw new Error("Invalid state");
+        const temporaryFile = `${stateFile}.tmp`;
+        await writeFile(temporaryFile, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+        await rename(temporaryFile, stateFile);
+        sendJson(response, 200, { saved: true });
+        return;
+      }
+      sendJson(response, 405, { error: "Method not allowed" });
+    } catch (error) {
+      sendJson(response, 400, { error: error.message });
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/posts" && request.method === "GET") {
+    sendJson(response, 200, await readJsonFile(postsFile, []));
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/status" && request.method === "GET") {
+    sendJson(response, 200, await getInstagramStatus());
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/login" && request.method === "POST") {
+    try {
+      await execFileAsync("open", [join(root, "Instagram Login.command")], { cwd: root, timeout: 10_000 });
+      sendJson(response, 202, { launched: true });
+    } catch (error) {
+      sendJson(response, 500, { error: error.message || "Could not open the Instagram login window." });
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/instagram" && request.method === "POST") {
+    try {
+      const connection = await getInstagramStatus();
+      if (!connection.authenticated) {
+        const error = new Error("Connect Instagram before adding artists.");
+        error.status = 401;
+        throw error;
+      }
+      const { handle, force = false } = JSON.parse(await readRequestBody(request));
+      if (!/^[a-zA-Z0-9._]+$/.test(handle || "")) throw new Error("Invalid Instagram handle");
+      const result = await getInstagramPosts(handle.toLowerCase(), Boolean(force));
+      sendJson(response, 200, { handle: handle.toLowerCase(), ...result });
+    } catch (error) {
+      sendJson(response, error.status || 502, { error: error.message });
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/load-more" && request.method === "POST") {
+    try {
+      const { handles, before = "", after = "", limit = 12 } = JSON.parse(await readRequestBody(request));
+      const cleanHandles = [...new Set((handles || []).map((handle) => String(handle).toLowerCase()).filter((handle) => /^[a-zA-Z0-9._]+$/.test(handle)))].slice(0, 30);
+      if (cleanHandles.length === 0) throw new Error("Choose at least one artist first.");
+      const collected = [];
+      const errors = [];
+      for (const handle of cleanHandles) {
+        try {
+          collected.push(...await scrapeInstaloader(handle, { limit, before, after }));
+        } catch (error) {
+          errors.push({ handle, error: error.stderr?.trim() || error.message });
+        }
+      }
+      if (collected.length === 0) throw new Error(errors[0]?.error || "No additional posts were found.");
+      sendJson(response, 200, { posts: collected, errors, source: "instaloader" });
+    } catch (error) {
+      sendJson(response, 502, { error: error.message });
+    }
+    return;
+  }
+
+  const requested = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+  const file = normalize(join(root, requested));
+  if (!file.startsWith(root)) {
+    response.writeHead(403).end("Forbidden");
+    return;
+  }
+  try {
+    const body = await readFile(file);
+    response.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
+    response.end(body);
+  } catch {
+    response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found");
+  }
+}).listen(port, "127.0.0.1", () => console.log(`Tattoo feed running at http://localhost:${port}`));

@@ -1,0 +1,634 @@
+const seedLists = [{ id: "all", name: "All artists", handles: [] }];
+let posts = [];
+
+const feedWidthVersion = 3;
+let state = { lists: seedLists, active: "all", savedPosts: [], columns: 3, feedWidth: 0, feedWidthVersion, sidebarWidth: 0, hiddenArtists: [], blackAndWhite: false };
+let persistQueue = Promise.resolve();
+const $ = (selector) => document.querySelector(selector);
+const listNav = $("#listNav");
+const feed = $("#feed");
+const expandedLists = new Set();
+
+async function loadState() {
+  const [stateResponse, postsResponse] = await Promise.all([
+    fetch("/api/state", { cache: "no-store" }),
+    fetch("/api/posts", { cache: "no-store" })
+  ]);
+  if (!stateResponse.ok) throw new Error("Could not load data/state.json");
+  state = await stateResponse.json();
+  state.savedPosts ||= [];
+  state.hiddenArtists ||= [];
+  state.blackAndWhite ??= false;
+  state.sidebarWidth ||= 0;
+  state.columns ||= 3;
+  if (state.feedWidthVersion !== feedWidthVersion) {
+    state.feedWidth = 0;
+    state.feedWidthVersion = feedWidthVersion;
+  }
+  if (postsResponse.ok) {
+    const imported = (await postsResponse.json()).filter((post) => post.imageUrl);
+    const importedIds = new Set(imported.map((post) => post.id));
+    posts = [...imported, ...posts.filter((post) => !importedIds.has(post.id))];
+  }
+}
+
+function persist() {
+  const snapshot = JSON.stringify(state);
+  persistQueue = persistQueue.then(async () => {
+    const response = await fetch("/api/state", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: snapshot
+    });
+    if (!response.ok) throw new Error("Could not save data/state.json");
+  });
+  return persistQueue;
+}
+function activeList() { return state.lists.find((list) => list.id === state.active) || state.lists[0]; }
+function artistName(handle) { return posts.find((post) => post.handle === handle)?.name || `@${handle}`; }
+function artistAvatar(handle) { return posts.find((post) => post.handle === handle && post.avatarUrl)?.avatarUrl || ""; }
+
+function renderLists() {
+  listNav.innerHTML = "";
+  state.lists.forEach((list) => {
+    const group = document.createElement("div");
+    group.className = "list-group";
+    const button = document.createElement("button");
+    const expanded = expandedLists.has(list.id);
+    button.className = `list-item${list.id === state.active && !state.artistFilter ? " active" : ""}`;
+    button.innerHTML = `${escapeHtml(list.name)} <span class="list-count">${list.handles.length}</span>`;
+    button.setAttribute("aria-expanded", String(expanded));
+    button.addEventListener("click", () => {
+      expanded ? expandedLists.delete(list.id) : expandedLists.add(list.id);
+      state.active = list.id;
+      state.artistFilter = null;
+      persist();
+      render();
+    });
+    group.append(button);
+
+    const artistNav = document.createElement("div");
+    artistNav.className = "artist-subnav";
+    artistNav.hidden = !expanded;
+    const tools = document.createElement("div");
+    tools.className = "artist-subnav-tools";
+    const allVisible = list.handles.every((handle) => !state.hiddenArtists.includes(handle));
+    const toggleAll = document.createElement("button");
+    toggleAll.type = "button";
+    toggleAll.textContent = allVisible ? "uncheck all" : "check all";
+    toggleAll.addEventListener("click", () => {
+      state.hiddenArtists = allVisible
+        ? [...new Set([...state.hiddenArtists, ...list.handles])]
+        : state.hiddenArtists.filter((handle) => !list.handles.includes(handle));
+      persist();
+      render();
+    });
+    tools.append(toggleAll);
+    artistNav.append(tools);
+
+    [...list.handles].sort((a, b) => a.localeCompare(b)).forEach((handle) => {
+      const choice = document.createElement("div");
+      choice.className = `artist-choice${list.id === state.active && state.artistFilter === handle ? " active" : ""}`;
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = !state.hiddenArtists.includes(handle);
+      checkbox.setAttribute("aria-label", `Show @${handle} in All artists`);
+      checkbox.addEventListener("change", () => {
+        state.hiddenArtists = checkbox.checked
+          ? state.hiddenArtists.filter((item) => item !== handle)
+          : [...new Set([...state.hiddenArtists, handle])];
+        persist();
+        renderFeed();
+        renderLists();
+      });
+      const avatar = document.createElement("span");
+      avatar.className = "mini-avatar";
+      avatar.textContent = handle.slice(0, 1).toUpperCase();
+      const avatarUrl = artistAvatar(handle);
+      if (avatarUrl) { avatar.style.backgroundImage = `url("${avatarUrl}")`; avatar.textContent = ""; }
+      const artistButton = document.createElement("button");
+      artistButton.type = "button";
+      artistButton.className = "artist-view-button";
+      const displayName = artistName(handle);
+      artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
+      artistButton.addEventListener("click", () => {
+        state.active = list.id;
+        state.artistFilter = handle;
+        persist();
+        render();
+      });
+      choice.append(checkbox, avatar, artistButton);
+      artistNav.append(choice);
+    });
+    group.append(artistNav);
+    listNav.append(group);
+  });
+}
+
+function renderFeed() {
+  const list = activeList();
+  const query = $("#searchInput").value.trim().toLowerCase();
+  const flashOnly = $("#flashOnly").checked;
+  const dateFrom = $("#dateFrom").value;
+  const dateTo = $("#dateTo").value;
+  const selectedArtist = list.handles.includes(state.artistFilter) ? state.artistFilter : null;
+  const enabledHandles = list.handles.filter((handle) => !state.hiddenArtists.includes(handle));
+  const visible = posts
+    .filter((post) => list.handles.includes(post.handle))
+    .filter((post) => !selectedArtist || post.handle === selectedArtist)
+    .filter((post) => selectedArtist || enabledHandles.includes(post.handle))
+    .filter((post) => !flashOnly || /flash/i.test(post.caption))
+    .filter((post) => !dateFrom || new Date(post.date) >= new Date(`${dateFrom}T00:00:00`))
+    .filter((post) => !dateTo || new Date(post.date) <= new Date(`${dateTo}T23:59:59`))
+    .filter((post) => !query || `${post.name} ${post.handle} ${post.caption} ${post.tags}`.toLowerCase().includes(query))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  $("#listKicker").textContent = selectedArtist ? `ARTIST / @${selectedArtist}` : "CURRENT LIST /";
+  $("#listTitle").textContent = selectedArtist ? artistName(selectedArtist) : list.name;
+  const artistCount = selectedArtist ? 1 : enabledHandles.length;
+  $("#listSummary").textContent = `${artistCount} artist${artistCount === 1 ? "" : "s"} · ${visible.length} post${visible.length === 1 ? "" : "s"} shown · chronological`;
+  feed.style.setProperty("--feed-columns", state.columns);
+  feed.dataset.columns = state.columns;
+  feed.classList.toggle("show-color", !state.blackAndWhite);
+  $("#blackAndWhite").checked = state.blackAndWhite;
+  document.querySelectorAll(".width-control button[data-columns]").forEach((button) => {
+    const active = Number(button.dataset.columns) === state.columns;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  feed.innerHTML = "";
+  visible.forEach((post) => {
+    const card = $("#postTemplate").content.firstElementChild.cloneNode(true);
+    card.classList.toggle("is-flash", post.flash);
+    card.style.setProperty("--ratio", post.ratio);
+    const artwork = card.querySelector(".tattoo-art");
+    const imageUrls = Array.isArray(post.imageUrls) && post.imageUrls.length ? post.imageUrls : [post.imageUrl].filter(Boolean);
+    let imageIndex = 0;
+    const carouselControls = card.querySelector(".carousel-controls");
+    const carouselCount = card.querySelector(".carousel-count");
+    const showImage = () => {
+      artwork.style.setProperty("--art", `url("${imageUrls[imageIndex]}")`);
+      carouselCount.textContent = `${imageIndex + 1} / ${imageUrls.length}`;
+    };
+    showImage();
+    if (imageUrls.length > 1) {
+      carouselControls.hidden = false;
+      card.querySelector(".carousel-prev").addEventListener("click", () => {
+        imageIndex = (imageIndex - 1 + imageUrls.length) % imageUrls.length;
+        showImage();
+      });
+      card.querySelector(".carousel-next").addEventListener("click", () => {
+        imageIndex = (imageIndex + 1) % imageUrls.length;
+        showImage();
+      });
+    }
+    const postLink = card.querySelector(".art-link");
+    if (post.permalink) {
+      postLink.href = post.permalink;
+      postLink.setAttribute("aria-label", `Open @${post.handle} post on Instagram`);
+    } else {
+      postLink.removeAttribute("href");
+    }
+    card.querySelector(".artist-name").textContent = post.name;
+    card.querySelector(".handle").textContent = `@${post.handle}`;
+    const profileLink = card.querySelector(".artist-profile-link");
+    profileLink.href = `https://www.instagram.com/${post.handle}/`;
+    profileLink.setAttribute("aria-label", `Open @${post.handle} on Instagram`);
+    const avatar = card.querySelector(".avatar");
+    avatar.textContent = (post.name || post.handle).trim().slice(0, 1).toUpperCase();
+    if (post.avatarUrl) {
+      avatar.style.backgroundImage = `url("${post.avatarUrl}")`;
+      avatar.textContent = "";
+    }
+    const time = card.querySelector("time");
+    time.dateTime = post.date;
+    time.textContent = relativeDate(post.date);
+    card.querySelector(".caption").textContent = post.caption;
+    card.querySelector(".tags").textContent = post.tags;
+    const save = card.querySelector(".save-button");
+    save.classList.toggle("saved", state.savedPosts.includes(post.id));
+    save.textContent = state.savedPosts.includes(post.id) ? "♥" : "♡";
+    save.addEventListener("click", () => {
+      state.savedPosts = state.savedPosts.includes(post.id) ? state.savedPosts.filter((id) => id !== post.id) : [...state.savedPosts, post.id];
+      persist(); renderFeed();
+    });
+    feed.append(card);
+  });
+  const emptyState = $("#emptyState");
+  emptyState.hidden = visible.length > 0;
+  if (visible.length === 0) {
+    emptyState.querySelector("h2").textContent = list.handles.length ? "No cached posts here" : "No artists yet";
+    emptyState.querySelector("p").textContent = list.handles.length
+      ? "Try another artist, clear the filters, or load more posts."
+      : instagramAuthenticated
+        ? "Use “Add / edit artists” to fetch a real public Instagram account."
+        : "Connect Instagram to start adding artists.";
+  }
+}
+
+function applyFeedWidth() {
+  const shell = $(".feed-shell");
+  const available = Math.max(520, window.innerWidth - shell.getBoundingClientRect().left);
+  const requested = Number(state.feedWidth) || 0;
+  const mobile = window.matchMedia("(max-width: 850px)").matches;
+  const paddingRight = Number.parseFloat(getComputedStyle(shell).paddingRight) || 0;
+  const desiredHandleInset = Math.min(700, Math.max(180, window.innerWidth * .20));
+  const defaultInset = Math.max(0, desiredHandleInset - paddingRight);
+  const defaultWidth = Math.max(520, available - defaultInset);
+  const width = mobile ? available : requested ? Math.min(available, Math.max(520, requested)) : defaultWidth;
+  shell.style.maxWidth = mobile ? "none" : `${width}px`;
+  shell.classList.toggle("narrow-feed", width < 980);
+  const handle = $("#feedResizeHandle");
+  handle.setAttribute("aria-valuemax", String(Math.round(available)));
+  handle.setAttribute("aria-valuenow", String(Math.round(width)));
+  handle.setAttribute("aria-valuetext", requested ? `${Math.round(width)} pixels wide` : "Default width");
+}
+
+function applySidebarWidth() {
+  const mobile = window.matchMedia("(max-width: 850px)").matches;
+  const requested = Number(state.sidebarWidth) || 0;
+  const width = Math.min(520, Math.max(190, requested || 0));
+  if (mobile || !requested) {
+    document.documentElement.style.removeProperty("--sidebar-width");
+  } else {
+    document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+  }
+  const actual = mobile ? 0 : Math.round($(".sidebar").getBoundingClientRect().width);
+  const handle = $("#sidebarResizeHandle");
+  handle.setAttribute("aria-valuenow", String(actual));
+  handle.setAttribute("aria-valuetext", requested ? `${actual} pixels wide` : "Default width");
+}
+
+function render() { applySidebarWidth(); applyFeedWidth(); renderLists(); renderFeed(); }
+function relativeDate(value) {
+  const days = Math.max(1, Math.round((new Date("2026-11-25T12:00:00") - new Date(value)) / 86400000));
+  return days === 1 ? "yesterday" : `${days}d ago`;
+}
+function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value; return div.innerHTML; }
+function cleanHandle(value) { return value.trim().replace(/^@/, "").replace(/[^a-zA-Z0-9._]/g, "").toLowerCase(); }
+
+$("#searchInput").addEventListener("input", renderFeed);
+$("#flashOnly").addEventListener("change", renderFeed);
+$("#blackAndWhite").addEventListener("change", (event) => {
+  state.blackAndWhite = event.currentTarget.checked;
+  persist();
+  renderFeed();
+});
+$("#dateFrom").addEventListener("change", renderFeed);
+$("#dateTo").addEventListener("change", renderFeed);
+$("#clearDates").addEventListener("click", () => {
+  $("#dateFrom").value = "";
+  $("#dateTo").value = "";
+  renderFeed();
+});
+document.querySelectorAll(".width-control button[data-columns]").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.columns = Number(button.dataset.columns);
+    persist();
+    renderFeed();
+  });
+});
+
+const feedResizeHandle = $("#feedResizeHandle");
+let resizingFeed = false;
+
+feedResizeHandle.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  resizingFeed = true;
+  state.feedWidthVersion = feedWidthVersion;
+  feedResizeHandle.classList.add("dragging");
+  feedResizeHandle.setPointerCapture(event.pointerId);
+  document.body.style.userSelect = "none";
+  document.body.style.cursor = "col-resize";
+});
+
+feedResizeHandle.addEventListener("pointermove", (event) => {
+  if (!resizingFeed) return;
+  const shell = $(".feed-shell");
+  const left = shell.getBoundingClientRect().left;
+  const paddingRight = Number.parseFloat(getComputedStyle(shell).paddingRight) || 0;
+  state.feedWidth = Math.round(event.clientX - left + paddingRight);
+  applyFeedWidth();
+});
+
+function finishFeedResize() {
+  if (!resizingFeed) return;
+  resizingFeed = false;
+  feedResizeHandle.classList.remove("dragging");
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+  persist();
+}
+
+feedResizeHandle.addEventListener("pointerup", finishFeedResize);
+feedResizeHandle.addEventListener("pointercancel", finishFeedResize);
+feedResizeHandle.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const current = $(".feed-shell").getBoundingClientRect().width;
+  state.feedWidthVersion = feedWidthVersion;
+  state.feedWidth = current + (event.key === "ArrowRight" ? 20 : -20);
+  applyFeedWidth();
+  persist();
+});
+
+const sidebarResizeHandle = $("#sidebarResizeHandle");
+let resizingSidebar = false;
+
+sidebarResizeHandle.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  resizingSidebar = true;
+  sidebarResizeHandle.classList.add("dragging");
+  sidebarResizeHandle.setPointerCapture(event.pointerId);
+  document.body.style.userSelect = "none";
+  document.body.style.cursor = "col-resize";
+});
+
+sidebarResizeHandle.addEventListener("pointermove", (event) => {
+  if (!resizingSidebar) return;
+  state.sidebarWidth = Math.round(Math.min(520, Math.max(190, event.clientX)));
+  applySidebarWidth();
+  applyFeedWidth();
+});
+
+function finishSidebarResize() {
+  if (!resizingSidebar) return;
+  resizingSidebar = false;
+  sidebarResizeHandle.classList.remove("dragging");
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+  persist();
+}
+
+sidebarResizeHandle.addEventListener("pointerup", finishSidebarResize);
+sidebarResizeHandle.addEventListener("pointercancel", finishSidebarResize);
+sidebarResizeHandle.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  const current = $(".sidebar").getBoundingClientRect().width;
+  state.sidebarWidth = Math.min(520, Math.max(190, current + (event.key === "ArrowRight" ? 10 : -10)));
+  applySidebarWidth();
+  applyFeedWidth();
+  persist();
+});
+
+window.addEventListener("resize", () => {
+  applySidebarWidth();
+  applyFeedWidth();
+});
+
+async function loadMorePosts() {
+  const list = activeList();
+  const selectedArtist = list.handles.includes(state.artistFilter) ? state.artistFilter : null;
+  const handles = selectedArtist
+    ? [selectedArtist]
+    : list.handles.filter((handle) => !state.hiddenArtists.includes(handle));
+  const button = $("#loadMoreButton");
+  const status = $("#loadMoreStatus");
+  if (handles.length === 0) { status.textContent = "Check at least one artist first."; return; }
+  const relevant = posts.filter((post) => handles.includes(post.handle));
+  const toValue = $("#dateTo").value;
+  const toDate = toValue ? new Date(`${toValue}T23:59:59Z`) : null;
+  const eligible = toDate ? relevant.filter((post) => new Date(post.date) <= toDate) : relevant;
+  const before = eligible.length
+    ? new Date(Math.min(...eligible.map((post) => new Date(post.date).getTime()))).toISOString()
+    : toDate?.toISOString() || "";
+  const after = $("#dateFrom").value ? `${$("#dateFrom").value}T00:00:00Z` : "";
+  button.disabled = true;
+  button.textContent = "Loading…";
+  status.textContent = `Fetching older posts for ${handles.length} artist${handles.length === 1 ? "" : "s"}…`;
+  try {
+    const response = await fetch("/api/instagram/load-more", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ handles, before, after, limit: 12 })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load more posts");
+    const ids = new Set(result.posts.map((post) => post.id));
+    posts = [...result.posts, ...posts.filter((post) => !ids.has(post.id))];
+    render();
+    status.textContent = `Cached ${result.posts.length} more post${result.posts.length === 1 ? "" : "s"}.`;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Load more posts";
+  }
+}
+
+$("#loadMoreButton").addEventListener("click", loadMorePosts);
+$("#newListButton").addEventListener("click", () => {
+  if (!instagramAuthenticated) {
+    openInstagramSettings();
+    return;
+  }
+  $("#newListDialog").showModal();
+});
+let connectionPoll = null;
+let instagramAuthenticated = false;
+
+async function refreshConnectionStatus() {
+  const status = await (await fetch("/api/instagram/status", { cache: "no-store" })).json();
+  $("#connectionStatus").textContent = status.authenticated
+    ? `Connected locally as @${status.username}`
+    : "Not connected yet";
+  $("#connectInstagramButton").textContent = status.authenticated ? "Reconnect Instagram" : "Connect Instagram";
+  instagramAuthenticated = status.authenticated;
+  $("#manageButton").innerHTML = status.authenticated
+    ? "<span>＋</span><span>Add / edit artists</span>"
+    : "<span>＋</span><span>Connect Instagram</span>";
+  $("#manageButton").classList.toggle("connect-action", !status.authenticated);
+  $("#newListButton").hidden = !status.authenticated;
+  const emptyState = $("#emptyState");
+  if (!emptyState.hidden && activeList().handles.length === 0) {
+    emptyState.querySelector("p").textContent = status.authenticated
+      ? "Use “Add / edit artists” to fetch a real public Instagram account."
+      : "Connect Instagram to start adding artists.";
+  }
+  return status;
+}
+
+async function openInstagramSettings() {
+  $("#instagramDialog").showModal();
+  $("#connectionActivity").textContent = "";
+  try {
+    await refreshConnectionStatus();
+  } catch {
+    $("#connectionStatus").textContent = "Could not read connection status";
+  }
+}
+
+$("#settingsButton").addEventListener("click", () => $("#aboutDialog").showModal());
+$("#connectInstagramButton").addEventListener("click", async () => {
+  const button = $("#connectInstagramButton");
+  button.disabled = true;
+  $("#connectionActivity").textContent = "Opening the secure local login window…";
+  try {
+    const response = await fetch("/api/instagram/login", { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not open Instagram login");
+    $("#connectionActivity").textContent = "Finish signing in in the separate window. This page will update automatically.";
+    clearInterval(connectionPoll);
+    let checks = 0;
+    connectionPoll = setInterval(async () => {
+      checks += 1;
+      try {
+        const status = await refreshConnectionStatus();
+        if (status.authenticated) {
+          clearInterval(connectionPoll);
+          connectionPoll = null;
+          button.disabled = false;
+          $("#connectionActivity").textContent = "Connected. You can close this panel.";
+        } else if (checks >= 120) {
+          clearInterval(connectionPoll);
+          connectionPoll = null;
+          button.disabled = false;
+          $("#connectionActivity").textContent = "Still not connected. You can try again whenever you’re ready.";
+        }
+      } catch {}
+    }, 1500);
+  } catch (error) {
+    button.disabled = false;
+    $("#connectionActivity").textContent = error.message;
+  }
+});
+$("#manageButton").addEventListener("click", async () => {
+  try {
+    await refreshConnectionStatus();
+  } catch {
+    instagramAuthenticated = false;
+  }
+  if (!instagramAuthenticated) {
+    openInstagramSettings();
+    return;
+  }
+  openManage();
+});
+document.querySelectorAll(".dialog-close").forEach((button) => {
+  button.addEventListener("click", () => button.closest("dialog").close());
+});
+document.querySelectorAll("dialog").forEach((dialog) => {
+  dialog.addEventListener("close", () => {
+    if (dialog.id === "instagramDialog" && connectionPoll) {
+      clearInterval(connectionPoll);
+      connectionPoll = null;
+      $("#connectInstagramButton").disabled = false;
+    }
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+});
+$("#newListForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  const name = data.get("name").trim();
+  const handles = [...new Set(data.get("handles").split(/\n|,/).map(cleanHandle).filter(Boolean))];
+  const id = `list-${Date.now()}`;
+  state.lists.push({ id, name, handles }); state.active = id; persist(); render();
+  event.currentTarget.reset(); $("#newListDialog").close();
+});
+
+function openManage() {
+  $("#manageTitle").textContent = `Add artists to ${activeList().name}`;
+  setArtistStatus("");
+  renderArtistChips(); $("#manageDialog").showModal();
+}
+function renderArtistChips() {
+  const wrap = $("#artistChips"); wrap.innerHTML = "";
+  [...activeList().handles].sort((a, b) => a.localeCompare(b)).forEach((handle) => {
+    const chip = document.createElement("button"); chip.type = "button"; chip.className = "artist-chip"; chip.textContent = `@${handle}`;
+    chip.title = "Remove artist"; chip.addEventListener("click", async () => {
+      activeList().handles = activeList().handles.filter((item) => item !== handle);
+      renderArtistChips(); render();
+      try { await persist(); setArtistStatus(`@${handle} removed and saved.`); }
+      catch { setArtistStatus("Could not save the artist list.", true); }
+    });
+    wrap.append(chip);
+  });
+}
+
+function setArtistStatus(message, error = false) {
+  const status = $("#artistStatus");
+  status.textContent = message;
+  status.classList.toggle("error", error);
+}
+
+function setArtistLoading(loading) {
+  const input = $("#manageForm input[name=handle]");
+  const button = $("#addArtistButton");
+  input.disabled = loading;
+  button.disabled = loading;
+  button.textContent = loading ? "Working…" : "Add";
+  $("#artistStatus").classList.toggle("loading", loading);
+}
+
+async function addArtist() {
+  const input = $("#manageForm input[name=handle]");
+  const handle = cleanHandle(input.value);
+  if (!handle) {
+    setArtistStatus("Enter an Instagram handle first.", true);
+    input.focus();
+    return;
+  }
+  if (activeList().handles.includes(handle)) {
+    setArtistStatus(`@${handle} is already in this list.`);
+    input.select();
+    return;
+  }
+  const startedAt = Date.now();
+  setArtistLoading(true);
+  $("#loadMoreStatus").textContent = `Fetching and caching @${handle} in the background…`;
+  const progressTimer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - startedAt) / 1000);
+    const note = seconds < 30 ? "Starting the scraper" : seconds < 90 ? "Fetching and caching posts" : "Still working — first runs can take up to 3 minutes";
+    setArtistStatus(`${note} for @${handle}… ${seconds}s`);
+  }, 1000);
+  try {
+    setArtistStatus(`Starting the scraper for @${handle}… 0s`);
+    const response = await fetch("/api/instagram", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ handle })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not fetch Instagram posts");
+    const newIds = new Set(result.posts.map((post) => post.id));
+    posts = [...result.posts, ...posts.filter((post) => !newIds.has(post.id))];
+    const canonicalHandle = result.posts[0]?.handle || result.handle || handle;
+    activeList().handles = activeList().handles.filter((item) => item !== handle || item === canonicalHandle);
+    if (!activeList().handles.includes(canonicalHandle)) activeList().handles.push(canonicalHandle);
+    input.value = "";
+    renderArtistChips();
+    render();
+    await persist();
+    const source = result.cached ? "Loaded from the repo cache." : "Fetched locally and cached in the repo.";
+    setArtistStatus(`@${canonicalHandle} added with ${result.posts.length} post${result.posts.length === 1 ? "" : "s"}. ${source}`);
+    $("#loadMoreStatus").textContent = `@${canonicalHandle} finished downloading and is cached.`;
+  } catch (error) {
+    activeList().handles = activeList().handles.filter((item) => item !== handle);
+    renderArtistChips();
+    render();
+    setArtistStatus(error.message, true);
+    $("#loadMoreStatus").textContent = `Could not finish @${handle}: ${error.message}`;
+  } finally {
+    clearInterval(progressTimer);
+    setArtistLoading(false);
+  }
+}
+
+$("#addArtistButton").addEventListener("click", addArtist);
+$("#manageForm input[name=handle]").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); addArtist(); }
+});
+$("#doneManageButton").addEventListener("click", () => $("#manageDialog").close());
+
+try {
+  await loadState();
+  render();
+  refreshConnectionStatus().catch(() => {});
+} catch (error) {
+  console.error(error);
+  render();
+}
