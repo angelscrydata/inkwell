@@ -1,4 +1,4 @@
-# Tattoo feed
+# inkwell
 
 A locally runnable browser prototype for scrolling chronological posts from curated lists of tattoo artists. It includes local list management, search, saved posts, and a caption-based **Flash only** filter.
 
@@ -6,7 +6,7 @@ A locally runnable browser prototype for scrolling chronological posts from cura
 
 Requires Node.js 20.6 or newer.
 
-On this Mac, double-click **Tattoo Inspo Feed** on the Desktop. The launcher sets up Instaloader if needed, starts the local server, and opens the feed—without asking for credentials. To connect Instagram, open the **?** panel in the app and choose **Connect Instagram**. A clearly labelled one-time Instaloader window handles the password and any two-factor code; the website and repository never receive them.
+On this Mac, double-click **Tattoo Inspo Feed** on the Desktop. The launcher sets up Instaloader if needed, starts the local server, and opens the feed—without asking for credentials. To connect Instagram, choose **Connect Instagram** in the left rail. A clearly labelled one-time Instaloader window handles the password and any two-factor code; the website and repository never receive them.
 
 Or launch it manually:
 
