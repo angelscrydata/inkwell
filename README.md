@@ -1,6 +1,6 @@
 # The Inkwell
 
-A locally runnable browser prototype for scrolling chronological posts from curated lists of tattoo artists. It includes local list management, search, saved posts, and a caption-based **Flash only** filter.
+A locally runnable browser tool for scrolling chronological posts from tattoo artists. It includes artist visibility controls, search, saved posts, and a caption-based **Flash only** filter.
 
 ## Run it
 
@@ -16,11 +16,11 @@ npm start
 
 Then open [http://localhost:4173](http://localhost:4173).
 
-The launcher installs the small Python fetcher dependencies on its first run. Lists, selected layout, and saved posts are stored in the repo at `data/state.json` by the local Node server.
+The launcher installs the small Python fetcher dependencies on its first run. Artists, selected layout, and saved posts are stored at `data/state.json` by the local Node server.
 
 ## Connect real Instagram posts
 
-The default fetcher is the free, local `gallery-dl` tool. It imports an existing Instagram session from a browser profile, fetches public posts, and immediately caches the post data and media in this repository. Use the browser/profile selectors in the app; no terminal login is required.
+The default fetcher is the free, local `gallery-dl` tool. It imports an existing Instagram session from a browser profile, fetches public posts, and immediately caches the post data and media locally. Use the browser/profile selectors in the app; no terminal login is required.
 
 ```bash
 .venv/bin/python -m pip install gallery-dl browser-cookie3
@@ -34,7 +34,15 @@ INSTAGRAM_BROWSER=comet
 INSTAGRAM_BROWSER_PROFILE=Default
 ```
 
-You normally do not need to edit these values by hand. **Load more posts** fetches the next older batch for the enabled artists and caches the results in the repo.
+You normally do not need to edit these values by hand. Paste any number of handles into **Add / edit artists**; The Inkwell adds them immediately and downloads up to three artists in parallel. Closing the dialog does not interrupt those downloads. **Load more posts** fetches the next older batch for the enabled artists.
+
+On startup, artists are checked in the background. Results less than 24 hours old are loaded from the local cache, so reopening the app does not repeatedly hit Instagram. Change the window in `.env` if needed:
+
+```text
+INSTAGRAM_CACHE_HOURS=24
+```
+
+Post metadata, images, and fetch timestamps live in `data/posts.json`, `data/media/`, and `data/cache.json`. These paths are ignored by Git: the cache stays on this Mac and is never committed.
 
 ### Optional Apify fallback
 
@@ -51,19 +59,6 @@ This project supports Apify's maintained public Instagram scraper. It reads publ
 4. Restart `npm start`, then use **Add / edit artists** in the app.
 
 The `.env` file is ignored by Git. Never commit the API token. The default actor is `apify/instagram-scraper`; override `APIFY_ACTOR` in `.env` if needed.
-
-### API usage and caching
-
-By default, each scraper run requests up to **12 posts per artist**. A first fetch can take roughly 30–90 seconds because Apify may need to start the scraper before collecting posts. Successful results are cached in `data/posts.json`, downloaded images are stored in `data/media/`, and per-artist fetch times are tracked in `data/cache.json`.
-
-The default cache window is **24 hours**. Adding an artist to another list during that window reuses cached posts and does not call Apify again. Adjust either value in `.env`:
-
-```text
-APIFY_POST_LIMIT=12
-APIFY_CACHE_HOURS=24
-```
-
-Setting `APIFY_CACHE_HOURS=0` disables the freshness cache and causes every eligible request to run the scraper. Cached posts and images remain in the repo until removed manually.
 
 ## Instagram data
 

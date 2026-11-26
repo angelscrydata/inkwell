@@ -21,20 +21,19 @@
     </header>
 
     <main id="top">
-      <aside class="sidebar" aria-label="Feed lists">
+      <aside class="sidebar" aria-label="Artists">
         <div>
-          <p class="eyebrow">Your collections</p>
+          <p class="eyebrow">Your artists</p>
           <nav id="listNav" class="list-nav"></nav>
-          <button class="text-button" id="newListButton" hidden><span>＋</span><span>New list</span></button>
           <button class="text-button connect-action" id="manageButton"><span>＋</span><span>Connect Instagram</span></button>
-          <button class="text-button" id="instagramSettingsButton" hidden><span>↳</span><span>Instagram settings</span></button>
+          <button class="text-button" id="instagramSettingsButton" hidden><span>＋</span><span>Instagram settings</span></button>
         </div>
       </aside>
       <div
         id="sidebarResizeHandle"
         class="sidebar-resize-handle"
         role="separator"
-        aria-label="Resize collections sidebar"
+        aria-label="Resize artists sidebar"
         aria-orientation="vertical"
         aria-valuemin="190"
         aria-valuemax="520"
@@ -54,6 +53,10 @@
               <button type="button" data-columns="2">2</button>
               <button type="button" data-columns="3">3</button>
               <button type="button" data-columns="4">4</button>
+            </div>
+            <div class="refresh-control">
+              <button id="refreshArtistsButton" type="button">Find new posts</button>
+              <span id="refreshArtistsStatus" role="status"></span>
             </div>
             <label class="search-wrap">
               <span class="sr-only">Search captions and artists</span>
@@ -105,29 +108,17 @@
       </section>
     </main>
 
-    <dialog id="newListDialog">
-      <form method="dialog" id="newListForm">
-        <button class="dialog-close" type="button" aria-label="Close">×</button>
-        <p class="eyebrow">NEW COLLECTION</p>
-        <h2>Make a list</h2>
-        <label>List name<input name="name" required maxlength="28" placeholder="e.g. Calgary artists" /></label>
-        <label>Instagram handles <textarea name="handles" rows="4" placeholder="One per line, @ optional"></textarea></label>
-        <p class="form-note">You can add real public Instagram accounts after creating the list.</p>
-        <button class="primary-button" value="default" type="submit">Create list</button>
-      </form>
-    </dialog>
-
     <dialog id="manageDialog">
       <form method="dialog" id="manageForm">
         <button class="dialog-close" type="button" aria-label="Close">×</button>
-        <p class="eyebrow">CURRENT LIST</p>
+        <p class="eyebrow">YOUR ARTISTS</p>
         <h2 id="manageTitle">Add artists</h2>
         <div id="artistChips" class="artist-chips"></div>
-        <label>Add a handle
-          <span class="inline-field"><input name="handle" placeholder="@artistname" /><button type="button" id="addArtistButton">Add</button></span>
+        <label>Add handles
+          <span class="inline-field"><textarea name="handle" rows="4" placeholder="Paste handles — one per line, spaces or commas also work"></textarea><button type="button" id="addArtistButton">Add artists</button></span>
         </label>
         <p id="artistStatus" class="artist-status" role="status"></p>
-        <p class="form-note">Adding a handle fetches and caches its public Instagram posts through the selected browser session, then saves the artist to <code>data/state.json</code>.</p>
+        <p class="form-note">Artists appear immediately while up to three downloads run at once. Closing this window will not interrupt them.</p>
         <button class="primary-button" id="doneManageButton" type="button">Done</button>
       </form>
     </dialog>
@@ -138,7 +129,7 @@
         <p class="eyebrow">ABOUT</p>
         <h2>The Inkwell</h2>
         <p>A quiet, chronological place to keep up with tattoo artists without getting pulled into the rest of Instagram.</p>
-        <p>Make collections, filter for flash, choose your layout, browse carousels, and search by date. Lists, cached posts, images, and layout preferences stay with this project on your Mac.</p>
+        <p>Choose which artists are visible, filter for flash, browse carousels, and search by date. Artists, cached posts, images, and layout preferences stay with this project on your Mac.</p>
         <button class="primary-button" value="default">Got it</button>
       </form>
     </dialog>

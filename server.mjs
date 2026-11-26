@@ -12,6 +12,8 @@ const cacheFile = join(root, "data", "cache.json");
 const mediaDirectory = join(root, "data", "media");
 const execFileAsync = promisify(execFile);
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+let postsWriteQueue = Promise.resolve();
+let cacheWriteQueue = Promise.resolve();
 
 function sendJson(response, status, value) {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -87,13 +89,16 @@ async function normalizeInstagramItems(items, handle) {
     throw new Error(detail ? `Instagram scraper returned no posts: ${detail}` : `No usable public posts found for @${handle}.`);
   }
 
-  const existing = await readJsonFile(postsFile, []);
-  const ids = new Set(normalized.map((post) => post.id));
-  const merged = [...normalized, ...existing.filter((post) => !ids.has(post.id))];
-  merged.forEach((post) => {
-    if (!post.avatarUrl && cachedAvatars.has(post.handle)) post.avatarUrl = cachedAvatars.get(post.handle);
+  postsWriteQueue = postsWriteQueue.then(async () => {
+    const existing = await readJsonFile(postsFile, []);
+    const ids = new Set(normalized.map((post) => post.id));
+    const merged = [...normalized, ...existing.filter((post) => !ids.has(post.id))];
+    merged.forEach((post) => {
+      if (!post.avatarUrl && cachedAvatars.has(post.handle)) post.avatarUrl = cachedAvatars.get(post.handle);
+    });
+    await writeFile(postsFile, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
   });
-  await writeFile(postsFile, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+  await postsWriteQueue;
   return normalized;
 }
 
@@ -188,7 +193,7 @@ async function scrapeInstagram(handle, options = {}) {
 }
 
 async function getInstagramPosts(handle, force = false) {
-  const cacheHours = Math.max(0, Number(process.env.APIFY_CACHE_HOURS || 24));
+  const cacheHours = Math.max(0, Number(process.env.INSTAGRAM_CACHE_HOURS || process.env.APIFY_CACHE_HOURS || 24));
   const cache = await readJsonFile(cacheFile, { artists: {} });
   cache.artists ||= {};
   const entry = cache.artists[handle];
@@ -204,8 +209,13 @@ async function getInstagramPosts(handle, force = false) {
   const initialLimit = Number(process.env.INSTAGRAM_POST_LIMIT || process.env.INSTALOADER_POST_LIMIT || process.env.APIFY_POST_LIMIT || 24);
   const posts = await scrapeInstagram(handle, { limit: initialLimit });
   const fetchedAt = new Date().toISOString();
-  cache.artists[handle] = { fetchedAt, postIds: posts.map((post) => post.id) };
-  await writeFile(cacheFile, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
+  cacheWriteQueue = cacheWriteQueue.then(async () => {
+    const latestCache = await readJsonFile(cacheFile, { artists: {} });
+    latestCache.artists ||= {};
+    latestCache.artists[handle] = { fetchedAt, postIds: posts.map((post) => post.id) };
+    await writeFile(cacheFile, `${JSON.stringify(latestCache, null, 2)}\n`, "utf8");
+  });
+  await cacheWriteQueue;
   return { posts, cached: false, fetchedAt, source: process.env.INSTAGRAM_SOURCE || "gallery-dl" };
 }
 
