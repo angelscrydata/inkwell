@@ -1,4 +1,4 @@
-# inkwell
+# the inkwell
 
 A locally runnable browser prototype for scrolling chronological posts from curated lists of tattoo artists. It includes local list management, search, saved posts, and a caption-based **Flash only** filter.
 
