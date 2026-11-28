@@ -2,7 +2,7 @@ const seedLists = [{ id: "all", name: "All artists", handles: [] }];
 let posts = [];
 
 const feedWidthVersion = 3;
-let state = { lists: seedLists, active: "all", savedPosts: [], columns: 3, feedWidth: 0, feedWidthVersion, sidebarWidth: 0, hiddenArtists: [], blackAndWhite: false };
+let state = { lists: seedLists, active: "all", activeView: "all", activeTag: null, artistTags: {}, savedPosts: [], pages: {}, columns: 3, feedWidth: 0, feedWidthVersion, sidebarWidth: 0, hiddenArtists: [], blackAndWhite: false };
 let persistQueue = Promise.resolve();
 const $ = (selector) => document.querySelector(selector);
 const listNav = $("#listNav");
@@ -26,6 +26,10 @@ async function loadState() {
   state.active = "all";
   state.savedPosts ||= [];
   state.hiddenArtists ||= [];
+  state.artistTags ||= {};
+  state.pages ||= {};
+  state.activeView ||= state.artistFilter ? "artist" : "all";
+  state.activeTag ||= null;
   state.blackAndWhite ??= false;
   state.sidebarWidth ||= 0;
   state.columns ||= 3;
@@ -56,6 +60,25 @@ function persist() {
 function activeList() { return state.lists.find((list) => list.id === state.active) || state.lists[0]; }
 function artistName(handle) { return posts.find((post) => post.handle === handle)?.name || `@${handle}`; }
 function artistAvatar(handle) { return posts.find((post) => post.handle === handle && post.avatarUrl)?.avatarUrl || ""; }
+function cleanTag(value) {
+  return value
+    .trim()
+    .replace(/^#+/, "")
+    .replace(/[^a-zA-Z0-9._ -]/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+function allTags() { return [...new Set(Object.values(state.artistTags).flat())].sort((a, b) => a.localeCompare(b)); }
+function tagsForArtist(handle) { return state.artistTags[handle] || []; }
+const postsPerPage = 24;
+function currentViewKey() {
+  if (state.activeView === "artist") return `artist:${state.artistFilter || ""}`;
+  if (state.activeView === "tag") return `tag:${state.activeTag || ""}`;
+  return state.activeView || "all";
+}
+function currentPage() { return Math.max(1, Number(state.pages[currentViewKey()]) || 1); }
+function setCurrentPage(page) { state.pages[currentViewKey()] = Math.max(1, Number(page) || 1); }
+function resetCurrentPage() { setCurrentPage(1); }
 function effectiveColumnCount() {
   if (window.innerWidth <= 520) return 1;
   if (window.innerWidth <= 850) return Math.min(2, state.columns);
@@ -64,79 +87,122 @@ function effectiveColumnCount() {
 
 function renderLists() {
   listNav.innerHTML = "";
-  state.lists.forEach((list) => {
-    const group = document.createElement("div");
-    group.className = "list-group";
-    const button = document.createElement("button");
-    const expanded = expandedLists.has(list.id);
-    button.className = `list-item${list.id === state.active && !state.artistFilter ? " active" : ""}`;
-    button.innerHTML = `${escapeHtml(list.name)} <span class="list-count">${list.handles.length}</span>`;
-    button.setAttribute("aria-expanded", String(expanded));
-    button.addEventListener("click", () => {
-      expanded ? expandedLists.delete(list.id) : expandedLists.add(list.id);
-      state.active = list.id;
+  const list = activeList();
+  const group = document.createElement("div");
+  group.className = "list-group";
+  const button = document.createElement("button");
+  const expanded = expandedLists.has("all");
+  button.className = `list-item${state.activeView === "all" ? " active" : ""}`;
+  button.innerHTML = `All artists <span class="list-count">${list.handles.length}</span>`;
+  button.setAttribute("aria-expanded", String(expanded));
+  button.addEventListener("click", () => {
+    expanded ? expandedLists.delete("all") : expandedLists.add("all");
+    state.activeView = "all";
+    state.activeTag = null;
+    state.artistFilter = null;
+    persist();
+    render();
+  });
+  group.append(button);
+
+  const artistNav = document.createElement("div");
+  artistNav.className = "artist-subnav";
+  artistNav.hidden = !expanded;
+  const tools = document.createElement("div");
+  tools.className = "artist-subnav-tools";
+  const allVisible = list.handles.every((handle) => !state.hiddenArtists.includes(handle));
+  const toggleAll = document.createElement("button");
+  toggleAll.type = "button";
+  toggleAll.textContent = allVisible ? "uncheck all" : "check all";
+  toggleAll.addEventListener("click", () => {
+    state.hiddenArtists = allVisible
+      ? [...new Set([...state.hiddenArtists, ...list.handles])]
+      : state.hiddenArtists.filter((handle) => !list.handles.includes(handle));
+    persist();
+    render();
+  });
+  tools.append(toggleAll);
+  artistNav.append(tools);
+
+  [...list.handles].sort((a, b) => a.localeCompare(b)).forEach((handle) => {
+    const choice = document.createElement("div");
+    choice.className = `artist-choice${state.activeView === "artist" && state.artistFilter === handle ? " active" : ""}`;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = !state.hiddenArtists.includes(handle);
+    checkbox.setAttribute("aria-label", `Show @${handle} in All artists`);
+    checkbox.addEventListener("change", () => {
+      state.hiddenArtists = checkbox.checked
+        ? state.hiddenArtists.filter((item) => item !== handle)
+        : [...new Set([...state.hiddenArtists, handle])];
+      persist();
+      render();
+    });
+    const avatar = document.createElement("span");
+    avatar.className = "mini-avatar";
+    avatar.textContent = handle.slice(0, 1).toUpperCase();
+    const avatarUrl = artistAvatar(handle);
+    if (avatarUrl) { avatar.style.backgroundImage = `url("${avatarUrl}")`; avatar.textContent = ""; }
+    const artistButton = document.createElement("button");
+    artistButton.type = "button";
+    artistButton.className = "artist-view-button";
+    const displayName = artistName(handle);
+    artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
+    artistButton.addEventListener("click", () => {
+      state.activeView = "artist";
+      state.activeTag = null;
+      state.artistFilter = handle;
+      persist();
+      render();
+    });
+    choice.append(checkbox, avatar, artistButton);
+    artistNav.append(choice);
+  });
+  group.append(artistNav);
+  listNav.append(group);
+
+  const favorites = document.createElement("button");
+  favorites.className = `list-item${state.activeView === "favorites" ? " active" : ""}`;
+  const favoriteCount = posts.filter((post) => state.savedPosts.includes(post.id)).length;
+  favorites.innerHTML = `Favourites <span class="list-count">${favoriteCount}</span>`;
+  favorites.addEventListener("click", () => {
+    state.activeView = "favorites";
+    state.activeTag = null;
+    state.artistFilter = null;
+    persist();
+    render();
+  });
+  listNav.append(favorites);
+
+  const tagHeading = document.createElement("p");
+  tagHeading.className = "rail-section";
+  tagHeading.textContent = "All tags";
+  listNav.append(tagHeading);
+  const tagNav = document.createElement("div");
+  tagNav.className = "tag-nav";
+  const tags = allTags();
+  if (!tags.length) {
+    const empty = document.createElement("span");
+    empty.className = "form-note";
+    empty.textContent = "Tag an artist to start.";
+    tagNav.append(empty);
+  }
+  tags.forEach((tag) => {
+    const tagButton = document.createElement("button");
+    tagButton.type = "button";
+    tagButton.className = state.activeView === "tag" && state.activeTag === tag ? "active" : "";
+    const count = list.handles.filter((handle) => tagsForArtist(handle).includes(tag)).length;
+    tagButton.textContent = `#${tag} · ${count}`;
+    tagButton.addEventListener("click", () => {
+      state.activeView = "tag";
+      state.activeTag = tag;
       state.artistFilter = null;
       persist();
       render();
     });
-    group.append(button);
-
-    const artistNav = document.createElement("div");
-    artistNav.className = "artist-subnav";
-    artistNav.hidden = !expanded;
-    const tools = document.createElement("div");
-    tools.className = "artist-subnav-tools";
-    const allVisible = list.handles.every((handle) => !state.hiddenArtists.includes(handle));
-    const toggleAll = document.createElement("button");
-    toggleAll.type = "button";
-    toggleAll.textContent = allVisible ? "uncheck all" : "check all";
-    toggleAll.addEventListener("click", () => {
-      state.hiddenArtists = allVisible
-        ? [...new Set([...state.hiddenArtists, ...list.handles])]
-        : state.hiddenArtists.filter((handle) => !list.handles.includes(handle));
-      persist();
-      render();
-    });
-    tools.append(toggleAll);
-    artistNav.append(tools);
-
-    [...list.handles].sort((a, b) => a.localeCompare(b)).forEach((handle) => {
-      const choice = document.createElement("div");
-      choice.className = `artist-choice${list.id === state.active && state.artistFilter === handle ? " active" : ""}`;
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = !state.hiddenArtists.includes(handle);
-      checkbox.setAttribute("aria-label", `Show @${handle} in All artists`);
-      checkbox.addEventListener("change", () => {
-        state.hiddenArtists = checkbox.checked
-          ? state.hiddenArtists.filter((item) => item !== handle)
-          : [...new Set([...state.hiddenArtists, handle])];
-        persist();
-        renderFeed();
-        renderLists();
-      });
-      const avatar = document.createElement("span");
-      avatar.className = "mini-avatar";
-      avatar.textContent = handle.slice(0, 1).toUpperCase();
-      const avatarUrl = artistAvatar(handle);
-      if (avatarUrl) { avatar.style.backgroundImage = `url("${avatarUrl}")`; avatar.textContent = ""; }
-      const artistButton = document.createElement("button");
-      artistButton.type = "button";
-      artistButton.className = "artist-view-button";
-      const displayName = artistName(handle);
-      artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
-      artistButton.addEventListener("click", () => {
-        state.active = list.id;
-        state.artistFilter = handle;
-        persist();
-        render();
-      });
-      choice.append(checkbox, avatar, artistButton);
-      artistNav.append(choice);
-    });
-    group.append(artistNav);
-    listNav.append(group);
+    tagNav.append(tagButton);
   });
+  listNav.append(tagNav);
 }
 
 function renderFeed() {
@@ -145,22 +211,62 @@ function renderFeed() {
   const flashOnly = $("#flashOnly").checked;
   const dateFrom = $("#dateFrom").value;
   const dateTo = $("#dateTo").value;
-  const selectedArtist = list.handles.includes(state.artistFilter) ? state.artistFilter : null;
+  const selectedArtist = state.activeView === "artist" && list.handles.includes(state.artistFilter) ? state.artistFilter : null;
   const enabledHandles = list.handles.filter((handle) => !state.hiddenArtists.includes(handle));
+  const taggedHandles = state.activeView === "tag"
+    ? list.handles.filter((handle) => tagsForArtist(handle).includes(state.activeTag))
+    : list.handles;
   const visible = posts
     .filter((post) => list.handles.includes(post.handle))
     .filter((post) => !selectedArtist || post.handle === selectedArtist)
-    .filter((post) => selectedArtist || enabledHandles.includes(post.handle))
+    .filter((post) => state.activeView !== "tag" || taggedHandles.includes(post.handle))
+    .filter((post) => state.activeView !== "favorites" || state.savedPosts.includes(post.id))
+    .filter((post) => selectedArtist || state.activeView === "favorites" || enabledHandles.includes(post.handle))
     .filter((post) => !flashOnly || /flash/i.test(post.caption))
     .filter((post) => !dateFrom || new Date(post.date) >= new Date(`${dateFrom}T00:00:00`))
     .filter((post) => !dateTo || new Date(post.date) <= new Date(`${dateTo}T23:59:59`))
     .filter((post) => !query || `${post.name} ${post.handle} ${post.caption} ${post.tags}`.toLowerCase().includes(query))
     .sort((a, b) => new Date(b.date) - new Date(a.date));
 
-  $("#listKicker").textContent = selectedArtist ? `ARTIST / @${selectedArtist}` : "ARTIST LIBRARY /";
-  $("#listTitle").textContent = selectedArtist ? artistName(selectedArtist) : list.name;
-  const artistCount = selectedArtist ? 1 : enabledHandles.length;
-  $("#listSummary").textContent = `${artistCount} artist${artistCount === 1 ? "" : "s"} · ${visible.length} post${visible.length === 1 ? "" : "s"} shown · chronological`;
+  const totalPages = Math.max(1, Math.ceil(visible.length / postsPerPage));
+  const page = Math.min(currentPage(), totalPages);
+  if (page !== currentPage()) setCurrentPage(page);
+  const pagePosts = visible.slice((page - 1) * postsPerPage, page * postsPerPage);
+
+  const title = selectedArtist
+    ? artistName(selectedArtist)
+    : state.activeView === "favorites"
+      ? "favourites"
+      : state.activeView === "tag"
+        ? `#${state.activeTag}`
+        : list.name;
+  $("#listKicker").textContent = selectedArtist
+    ? `ARTIST / @${selectedArtist}`
+    : state.activeView === "favorites"
+      ? "SAVED POSTS /"
+      : state.activeView === "tag"
+        ? "ARTIST TAG /"
+        : "ARTIST LIBRARY /";
+  const titleLink = $("#listTitle");
+  titleLink.textContent = title;
+  if (selectedArtist) {
+    titleLink.href = `https://www.instagram.com/${encodeURIComponent(selectedArtist)}/`;
+    titleLink.target = "_blank";
+    titleLink.rel = "noopener noreferrer";
+    titleLink.classList.add("artist-profile-link");
+    titleLink.setAttribute("aria-label", `${title}, open @${selectedArtist} on Instagram`);
+    titleLink.title = `Open @${selectedArtist} on Instagram`;
+  } else {
+    titleLink.removeAttribute("href");
+    titleLink.removeAttribute("target");
+    titleLink.removeAttribute("rel");
+    titleLink.removeAttribute("aria-label");
+    titleLink.removeAttribute("title");
+    titleLink.classList.remove("artist-profile-link");
+  }
+  const artistCount = selectedArtist ? 1 : new Set(visible.map((post) => post.handle)).size;
+  $("#listSummary").textContent = `${artistCount} artist${artistCount === 1 ? "" : "s"} · ${visible.length} post${visible.length === 1 ? "" : "s"} loaded · chronological`;
+  renderArtistTagEditor(selectedArtist);
   const columnCount = effectiveColumnCount();
   renderedColumnCount = columnCount;
   feed.style.setProperty("--render-columns", columnCount);
@@ -179,7 +285,7 @@ function renderFeed() {
     feed.append(column);
     return column;
   });
-  visible.forEach((post) => {
+  pagePosts.forEach((post) => {
     const card = $("#postTemplate").content.firstElementChild.cloneNode(true);
     card.classList.toggle("is-flash", post.flash);
     card.style.setProperty("--ratio", post.ratio);
@@ -211,6 +317,13 @@ function renderFeed() {
     } else {
       postLink.removeAttribute("href");
     }
+    const videoLink = card.querySelector(".video-link");
+    const isVideo = post.isVideo || /\/reel\//i.test(post.permalink || "");
+    if (isVideo && post.permalink) {
+      videoLink.hidden = false;
+      videoLink.href = post.permalink;
+      videoLink.setAttribute("aria-label", `Play @${post.handle} video on Instagram`);
+    }
     card.querySelector(".artist-name").textContent = post.name;
     card.querySelector(".handle").textContent = `@${post.handle}`;
     const profileLink = card.querySelector(".artist-profile-link");
@@ -228,11 +341,25 @@ function renderFeed() {
     card.querySelector(".caption").textContent = post.caption;
     card.querySelector(".tags").textContent = post.tags;
     const save = card.querySelector(".save-button");
-    save.classList.toggle("saved", state.savedPosts.includes(post.id));
-    save.textContent = state.savedPosts.includes(post.id) ? "♥" : "♡";
-    save.addEventListener("click", () => {
-      state.savedPosts = state.savedPosts.includes(post.id) ? state.savedPosts.filter((id) => id !== post.id) : [...state.savedPosts, post.id];
-      persist(); renderFeed();
+    const isSaved = state.savedPosts.includes(post.id);
+    save.classList.toggle("saved", isSaved);
+    save.textContent = isSaved ? "♥" : "♡";
+    save.title = isSaved ? "Remove from favourites" : "Save to favourites";
+    save.setAttribute("aria-label", isSaved ? "Remove post from favourites" : "Save post to favourites");
+    save.addEventListener("click", async () => {
+      const wasSaved = state.savedPosts.includes(post.id);
+      state.savedPosts = wasSaved ? state.savedPosts.filter((id) => id !== post.id) : [...state.savedPosts, post.id];
+      const nowSaved = !wasSaved;
+      save.classList.toggle("saved", nowSaved);
+      save.textContent = nowSaved ? "♥" : "♡";
+      save.title = nowSaved ? "Remove from favourites" : "Save to favourites";
+      save.setAttribute("aria-label", nowSaved ? "Remove post from favourites" : "Save post to favourites");
+      renderLists();
+      if (state.activeView === "favorites" && !nowSaved) {
+        card.remove();
+        if (!feed.querySelector(".post-card")) renderFeed();
+      }
+      await persist();
     });
     const shortestColumn = masonryColumns.reduce((shortest, column) => column.scrollHeight < shortest.scrollHeight ? column : shortest);
     shortestColumn.append(card);
@@ -240,13 +367,42 @@ function renderFeed() {
   const emptyState = $("#emptyState");
   emptyState.hidden = visible.length > 0;
   if (visible.length === 0) {
-    emptyState.querySelector("h2").textContent = list.handles.length ? "No cached posts here" : "No artists yet";
-    emptyState.querySelector("p").textContent = list.handles.length
-      ? "Try another artist, clear the filters, or load more posts."
+    emptyState.querySelector("h2").textContent = state.activeView === "favorites" ? "No favourites yet" : list.handles.length ? "No cached posts here" : "No artists yet";
+    emptyState.querySelector("p").textContent = state.activeView === "favorites"
+      ? "Click the heart beneath any post to save it here."
+      : list.handles.length
+        ? "Try another artist, clear the filters, or load more posts."
       : instagramAuthenticated
         ? "Use “Add / edit artists” to fetch a real public Instagram account."
         : "Connect Instagram to start adding artists.";
   }
+
+  const pagination = $("#pagination");
+  pagination.hidden = visible.length <= postsPerPage;
+  $("#pageStatus").textContent = `Page ${page} of ${totalPages}`;
+  $("#previousPageButton").disabled = page <= 1;
+  $("#nextPageButton").disabled = page >= totalPages;
+}
+
+function renderArtistTagEditor(handle) {
+  const editor = $("#artistTagEditor");
+  editor.hidden = !handle;
+  if (!handle) return;
+  const chips = $("#artistTagChips");
+  chips.innerHTML = "";
+  tagsForArtist(handle).forEach((tag) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = `#${tag}`;
+    chip.title = `Remove #${tag}`;
+    chip.addEventListener("click", () => {
+      state.artistTags[handle] = tagsForArtist(handle).filter((item) => item !== tag);
+      if (!state.artistTags[handle].length) delete state.artistTags[handle];
+      persist();
+      render();
+    });
+    chips.append(chip);
+  });
 }
 
 function applyFeedWidth() {
@@ -290,18 +446,19 @@ function relativeDate(value) {
 function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value; return div.innerHTML; }
 function cleanHandle(value) { return value.trim().replace(/^@/, "").replace(/[^a-zA-Z0-9._]/g, "").toLowerCase(); }
 
-$("#searchInput").addEventListener("input", renderFeed);
-$("#flashOnly").addEventListener("change", renderFeed);
+$("#searchInput").addEventListener("input", () => { resetCurrentPage(); renderFeed(); });
+$("#flashOnly").addEventListener("change", () => { resetCurrentPage(); renderFeed(); });
 $("#blackAndWhite").addEventListener("change", (event) => {
   state.blackAndWhite = event.currentTarget.checked;
   persist();
   renderFeed();
 });
-$("#dateFrom").addEventListener("change", renderFeed);
-$("#dateTo").addEventListener("change", renderFeed);
+$("#dateFrom").addEventListener("change", () => { resetCurrentPage(); renderFeed(); });
+$("#dateTo").addEventListener("change", () => { resetCurrentPage(); renderFeed(); });
 $("#clearDates").addEventListener("click", () => {
   $("#dateFrom").value = "";
   $("#dateTo").value = "";
+  resetCurrentPage();
   renderFeed();
 });
 document.querySelectorAll(".width-control button[data-columns]").forEach((button) => {
@@ -311,6 +468,16 @@ document.querySelectorAll(".width-control button[data-columns]").forEach((button
     renderFeed();
   });
 });
+
+function goToPage(page) {
+  setCurrentPage(page);
+  persist();
+  renderFeed();
+  $(".feed-body").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("#previousPageButton").addEventListener("click", () => goToPage(currentPage() - 1));
+$("#nextPageButton").addEventListener("click", () => goToPage(currentPage() + 1));
 
 const feedResizeHandle = $("#feedResizeHandle");
 let resizingFeed = false;
@@ -403,10 +570,14 @@ window.addEventListener("resize", () => {
 
 async function loadMorePosts() {
   const list = activeList();
-  const selectedArtist = list.handles.includes(state.artistFilter) ? state.artistFilter : null;
+  const selectedArtist = state.activeView === "artist" && list.handles.includes(state.artistFilter) ? state.artistFilter : null;
   const handles = selectedArtist
     ? [selectedArtist]
-    : list.handles.filter((handle) => !state.hiddenArtists.includes(handle));
+    : state.activeView === "tag"
+      ? list.handles.filter((handle) => tagsForArtist(handle).includes(state.activeTag) && !state.hiddenArtists.includes(handle))
+      : state.activeView === "favorites"
+        ? [...new Set(posts.filter((post) => state.savedPosts.includes(post.id)).map((post) => post.handle))]
+        : list.handles.filter((handle) => !state.hiddenArtists.includes(handle));
   const button = $("#loadMoreButton");
   const status = $("#loadMoreStatus");
   if (handles.length === 0) { status.textContent = "Check at least one artist first."; return; }
@@ -558,9 +729,14 @@ function renderArtistChips() {
     const chip = document.createElement("button"); chip.type = "button"; chip.className = "artist-chip"; chip.textContent = `@${handle}`;
     chip.title = "Remove artist"; chip.addEventListener("click", async () => {
       activeList().handles = activeList().handles.filter((item) => item !== handle);
+      delete state.artistTags[handle];
+      if (state.artistFilter === handle) {
+        state.artistFilter = null;
+        state.activeView = "all";
+      }
       renderArtistChips(); render();
       try { await persist(); setArtistStatus(`@${handle} removed and saved.`); }
-      catch { setArtistStatus("Could not save the artist list.", true); }
+      catch { setArtistStatus("Could not save the artist library.", true); }
     });
     wrap.append(chip);
   });
@@ -600,6 +776,11 @@ async function fetchAndCacheArtist(handle, quiet = false, force = false) {
     if (activeList().handles.includes(handle)) {
       activeList().handles = [...new Set(activeList().handles.map((item) => item === handle ? canonicalHandle : item))];
       state.hiddenArtists = state.hiddenArtists.filter((item) => item !== handle && item !== canonicalHandle);
+      if (canonicalHandle !== handle && state.artistTags[handle]) {
+        state.artistTags[canonicalHandle] = [...new Set([...tagsForArtist(canonicalHandle), ...state.artistTags[handle]])];
+        delete state.artistTags[handle];
+      }
+      if (state.artistFilter === handle) state.artistFilter = canonicalHandle;
     }
     renderArtistChips();
     render();
@@ -675,6 +856,8 @@ async function addArtist() {
   const added = handles.filter((handle) => !existing.has(handle));
   activeList().handles = [...new Set([...activeList().handles, ...handles])];
   state.hiddenArtists = state.hiddenArtists.filter((handle) => !handles.includes(handle));
+  state.activeView = "all";
+  state.activeTag = null;
   state.artistFilter = null;
   expandedLists.add("all");
   input.value = "";
@@ -693,6 +876,26 @@ $("#manageForm textarea[name=handle]").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); addArtist(); }
 });
 $("#doneManageButton").addEventListener("click", () => $("#manageDialog").close());
+
+function addTagToCurrentArtist() {
+  const handle = state.activeView === "artist" ? state.artistFilter : null;
+  const input = $("#artistTagInput");
+  const tag = cleanTag(input.value);
+  if (!handle || !tag) return;
+  state.artistTags[handle] = [...new Set([...tagsForArtist(handle), tag])].sort((a, b) => a.localeCompare(b));
+  input.value = "";
+  persist();
+  render();
+  input.focus();
+}
+
+$("#addArtistTagButton").addEventListener("click", addTagToCurrentArtist);
+$("#artistTagInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    addTagToCurrentArtist();
+  }
+});
 
 try {
   await loadState();

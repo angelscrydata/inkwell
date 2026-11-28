@@ -90,6 +90,7 @@ def main() -> None:
             "hashtags": [str(tag).lstrip("#") for tag in metadata.get("tags") or []],
             "timestamp": post_date.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if post_date else "",
             "images": [],
+            "isVideo": False,
             "ownerUsername": metadata.get("username") or user.get("username") or handle,
             "ownerFullName": metadata.get("fullname") or user.get("full_name") or handle,
             "ownerProfilePicUrl": user.get("profile_pic_url") or (user.get("hd_profile_pic_url_info") or {}).get("url") or "",
@@ -99,6 +100,11 @@ def main() -> None:
             extension = str(metadata.get("extension") or "").lower()
             if extension in {"jpg", "jpeg", "png", "webp"} and media_url not in post["images"]:
                 post["images"].append(media_url)
+            elif extension in {"mp4", "mov", "m4v", "webm"}:
+                post["isVideo"] = True
+                preview = metadata.get("display_url") or metadata.get("thumbnail_url") or metadata.get("preview_url")
+                if preview and preview not in post["images"]:
+                    post["images"].append(preview)
             elif not post["images"]:
                 preview = metadata.get("display_url") or metadata.get("thumbnail_url") or metadata.get("preview_url")
                 if preview:

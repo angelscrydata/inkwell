@@ -1,0 +1,12 @@
+#!/bin/zsh
+
+CONTENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_LINK="$CONTENTS_DIR/Resources/project-root"
+PROJECT_DIR="$(readlink "$PROJECT_LINK")"
+
+if [[ ! -d "$PROJECT_DIR" ]]; then
+  osascript -e 'display alert "The Inkwell could not find its project folder." message "Re-run scripts/install-macos-launcher.sh from the project folder."'
+  exit 1
+fi
+
+nohup "$PROJECT_DIR/.venv/bin/python" "$PROJECT_DIR/scripts/launcher.py" >> "$PROJECT_DIR/.tattoo-feed.log" 2>&1 &

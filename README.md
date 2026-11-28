@@ -1,12 +1,12 @@
 # The Inkwell
 
-A locally runnable browser tool for scrolling chronological posts from tattoo artists. It includes artist visibility controls, search, saved posts, and a caption-based **Flash only** filter.
+A locally runnable browser tool for scrolling chronological posts from tattoo artists. It includes artist visibility controls, custom artist tags, favourites, search, and a caption-based **Flash only** filter.
 
 ## Run it
 
 Requires Node.js 20.6 or newer.
 
-On this Mac, double-click **Tattoo Inspo Feed** on the Desktop. The launcher sets up the local fetcher if needed, starts the server, and opens the feed. To connect Instagram, choose **Connect Instagram** in the left rail, then select a browser and browser profile where you are already signed in. The Inkwell reads only that profile's Instagram cookies and never asks for your password or two-factor code.
+On this Mac, double-click **The Inkwell** on the Desktop. The illustrated launcher sets up the local fetcher if needed, starts the server, and opens the feed. To reinstall it, run `scripts/install-macos-launcher.sh`. To connect Instagram, choose **Connect Instagram** in the left rail, then select a browser and browser profile where you are already signed in. The Inkwell reads only that profile's Instagram cookies and never asks for your password or two-factor code.
 
 Or launch it manually:
 
@@ -16,7 +16,7 @@ npm start
 
 Then open [http://localhost:4173](http://localhost:4173).
 
-The launcher installs the small Python fetcher dependencies on its first run. Artists, selected layout, and saved posts are stored at `data/state.json` by the local Node server.
+The launcher installs the small Python fetcher dependencies on its first run. Artists, custom tags, favourites, and the selected layout are stored at `data/state.json` by the local Node server.
 
 ## Connect real Instagram posts
 

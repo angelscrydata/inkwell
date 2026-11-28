@@ -78,6 +78,7 @@ async function normalizeInstagramItems(items, handle) {
       ratio: "4/5",
       imageUrl: imageUrls[0],
       imageUrls,
+      isVideo: Boolean(item.isVideo || item.videoUrl || item.type === "Video" || item.productType === "clips"),
       avatarUrl: cachedAvatars.get(normalizedHandle) || null,
       permalink: item.url || `https://www.instagram.com/p/${item.shortCode || ""}/`
     });

@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e9e5dc" />
     <title>The Inkwell</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=4" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
     <header class="topbar">
       <a class="brand" href="#top" aria-label="The Inkwell home">
-        <img src="assets/heart-eye-logo.png" alt="" />
+        <img src="assets/inkwell-well-logo.png" alt="" />
         <span class="brand-copy">
           <span class="brand-title">The Inkwell</span>
           <span class="brand-tagline">a non-instagram instagram tattoo feed</span>
@@ -43,8 +43,16 @@
         <div class="feed-heading">
           <div class="heading-copy">
             <p class="eyebrow" id="listKicker">CURRENT LIST /</p>
-            <h1 id="listTitle">All artists</h1>
+            <h1><a id="listTitle">All artists</a></h1>
             <p class="subhead" id="listSummary"></p>
+            <div id="artistTagEditor" class="artist-tag-editor" hidden>
+              <div id="artistTagChips" class="artist-tag-chips"></div>
+              <label>
+                <span class="sr-only">Tag this artist</span>
+                <input id="artistTagInput" placeholder="Add tags" />
+              </label>
+              <button id="addArtistTagButton" type="button">Add tag</button>
+            </div>
           </div>
           <div class="view-controls">
             <div class="width-control" role="group" aria-label="Posts per row">
@@ -91,6 +99,11 @@
             <h2>No artists yet</h2>
             <p>Use “Add / edit artists” to fetch a real public Instagram account.</p>
           </div>
+          <nav id="pagination" class="pagination" aria-label="Feed pages" hidden>
+            <button id="previousPageButton" type="button">← Previous</button>
+            <span id="pageStatus" aria-live="polite"></span>
+            <button id="nextPageButton" type="button">Next →</button>
+          </nav>
           <div class="load-more-wrap">
             <button id="loadMoreButton" type="button">Load more posts</button>
             <p id="loadMoreStatus" role="status"></p>
@@ -129,7 +142,7 @@
         <p class="eyebrow">ABOUT</p>
         <h2>The Inkwell</h2>
         <p>A quiet, chronological place to keep up with tattoo artists without getting pulled into the rest of Instagram.</p>
-        <p>Choose which artists are visible, filter for flash, browse carousels, and search by date. Artists, cached posts, images, and layout preferences stay with this project on your Mac.</p>
+        <p>Choose which artists are visible, tag artists into custom views, save favourite posts, filter for flash, browse carousels, and search by date. Everything stays with this project on your Mac.</p>
         <button class="primary-button" value="default">Got it</button>
       </form>
     </dialog>
@@ -159,6 +172,7 @@
       <article class="post-card">
         <div class="art-frame">
           <a class="art-link" target="_blank" rel="noreferrer"><div class="tattoo-art" aria-hidden="true"></div><span class="flash-stamp">FLASH</span></a>
+          <a class="video-link" target="_blank" rel="noreferrer" hidden><span aria-hidden="true">▶</span><span>Play on Instagram</span></a>
           <div class="carousel-controls" hidden>
             <button class="carousel-prev" type="button" aria-label="Previous image">prev</button>
             <span class="carousel-count" aria-live="polite"></span>
@@ -172,6 +186,6 @@
         </div>
       </article>
     </template>
-    <script src="app.js" type="module"></script>
+    <script src="app.js?v=4" type="module"></script>
   </body>
 </html>
