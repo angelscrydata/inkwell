@@ -59,13 +59,22 @@ main { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr)
 .rail-disclosure { width: 100%; margin: 4px 0; padding: 8px; }
 .rail-disclosure::after { content: "+"; font-size: 14px; }
 .rail-disclosure[aria-expanded="true"]::after { content: "−"; }
+.artist-search { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 12px; }
+.artist-search:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.artist-search-empty { margin: 5px 8px; color: var(--muted); font-size: 11px; }
 .artist-subnav { display: grid; gap: 2px; }
 .artist-subnav[hidden] { display: none; }
 .artist-subnav-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 8px 6px; }
 .artist-subnav-tools select { font: inherit; font-size: 11px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); padding: 4px; }
 .artist-subnav-tools button { border: 0; background: transparent; padding: 3px 0; cursor: pointer; color: var(--muted); font-size: 11px; text-decoration: underline; }
-.artist-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; padding-right: 8px; }
+.artist-subnav-tools .starred-filter { min-height: 24px; padding: 3px 4px; border: 1px solid var(--line); text-decoration: none; }
+.artist-subnav-tools .starred-filter[aria-pressed="true"] { border-color: var(--ink); background: var(--accent); color: var(--ink); }
+.artist-choice { display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; gap: 4px; align-items: center; padding-right: 8px; }
+.artist-choice[hidden] { display: none; }
 .artist-choice input { accent-color: var(--accent); margin: 0; }
+.artist-star { display: grid; place-items: center; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 17px; cursor: pointer; }
+.artist-star[aria-pressed="true"] { color: var(--red); }
+.artist-star:hover { background: rgba(217,145,165,.2); color: var(--ink); }
 .mini-avatar { display: grid; place-items: center; grid-row: 1 / span 2; width: 25px; height: 25px; border: 1px solid var(--line); border-radius: 50%; background: var(--soft); font-size: 10px; font-weight: 800; }
 .mini-avatar, .avatar { position: relative; overflow: hidden; }
 .mini-avatar img, .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--soft); }

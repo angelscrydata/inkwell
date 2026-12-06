@@ -2,12 +2,14 @@ const seedLists = [{ id: "all", name: "All artists", handles: [] }];
 let posts = [];
 
 const feedWidthVersion = 3;
-let state = { lists: seedLists, active: "all", activeView: "all", activeTag: null, artistTags: {}, savedPosts: [], pages: {}, columns: 3, feedWidth: 0, feedWidthVersion, sidebarWidth: 0, hiddenArtists: [], blackAndWhite: false };
+let state = { lists: seedLists, active: "all", activeView: "all", activeTag: null, artistTags: {}, savedPosts: [], starredArtists: [], pages: {}, columns: 3, feedWidth: 0, feedWidthVersion, sidebarWidth: 0, hiddenArtists: [], blackAndWhite: false };
 let persistQueue = Promise.resolve();
 const $ = (selector) => document.querySelector(selector);
 const listNav = $("#listNav");
 const feed = $("#feed");
 let artistsExpanded = false;
+let artistSearch = "";
+let starredOnly = false;
 const artistDownloadQueue = [];
 const queuedArtists = new Set();
 let activeArtistDownloads = 0;
@@ -27,6 +29,9 @@ async function loadState() {
   state.lists = [{ id: "all", name: "All artists", handles: allHandles }];
   state.active = "all";
   state.savedPosts ||= [];
+  state.starredArtists = Array.isArray(state.starredArtists)
+    ? [...new Set(state.starredArtists.filter((handle) => allHandles.includes(handle)))]
+    : [];
   state.hiddenArtists ||= [];
   state.artistTags ||= {};
   state.pages ||= {};
@@ -147,16 +152,35 @@ function renderLists() {
   });
   group.append(artistToggle);
 
+  const search = document.createElement("input");
+  search.type = "search";
+  search.className = "artist-search";
+  search.placeholder = "Search artists";
+  search.setAttribute("aria-label", "Search artists by name or handle");
+  search.value = artistSearch;
+  group.append(search);
+
   const artistNav = document.createElement("div");
   artistNav.className = "artist-subnav";
   artistNav.id = "artistDirectory";
   artistNav.hidden = !expanded;
   const tools = document.createElement("div");
   tools.className = "artist-subnav-tools";
+  const stars = document.createElement("button");
+  stars.type = "button";
+  stars.className = "starred-filter";
+  stars.textContent = "Starred only";
+  stars.setAttribute("aria-pressed", String(starredOnly));
+  stars.addEventListener("click", () => {
+    starredOnly = !starredOnly;
+    stars.setAttribute("aria-pressed", String(starredOnly));
+    filterArtists();
+  });
   const allVisible = list.handles.every((handle) => !state.hiddenArtists.includes(handle));
   const toggleAll = document.createElement("button");
   toggleAll.type = "button";
   toggleAll.textContent = allVisible ? "uncheck all" : "check all";
+  toggleAll.title = "Change feed visibility for the whole artist library";
   toggleAll.addEventListener("click", () => {
     state.hiddenArtists = allVisible
       ? [...new Set([...state.hiddenArtists, ...list.handles])]
@@ -174,14 +198,16 @@ function renderLists() {
     renderLists();
     listNav.querySelector("select").focus({ preventScroll: true });
   });
-  tools.append(sort, toggleAll);
+  tools.append(sort, stars, toggleAll);
   artistNav.append(tools);
 
   // The library stores handles in the order they were added.
   const handles = [...list.handles];
   if (state.artistSort === "recent") handles.reverse();
   else handles.sort((a, b) => a.localeCompare(b));
-  handles.forEach((handle) => {
+  const starred = new Set(state.starredArtists);
+  handles.sort((a, b) => Number(starred.has(b)) - Number(starred.has(a)));
+  const rows = handles.map((handle) => {
     const choice = document.createElement("div");
     choice.className = `artist-choice${state.activeView === "artist" && state.artistFilter === handle ? " active" : ""}`;
     const checkbox = document.createElement("input");
@@ -206,9 +232,53 @@ function renderLists() {
     artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
     artistButton.addEventListener("click", () => openView("artist", handle));
     artistButton.prepend(avatar);
-    choice.append(artistButton, checkbox);
+    const star = document.createElement("button");
+    const isStarred = starred.has(handle);
+    star.type = "button";
+    star.className = "artist-star";
+    star.dataset.handle = handle;
+    star.textContent = isStarred ? "★" : "☆";
+    star.setAttribute("aria-label", `Star @${handle}`);
+    star.setAttribute("aria-pressed", String(isStarred));
+    star.title = isStarred ? "Remove artist star" : "Star artist";
+    star.addEventListener("click", () => {
+      state.starredArtists = isStarred ? state.starredArtists.filter((item) => item !== handle) : [...state.starredArtists, handle];
+      persist();
+      renderLists();
+      const target = starredOnly && isStarred
+        ? listNav.querySelector(".starred-filter")
+        : listNav.querySelector(`.artist-star[data-handle="${CSS.escape(handle)}"]`);
+      target?.focus({ preventScroll: true });
+    });
+    choice.append(artistButton, star, checkbox);
     artistNav.append(choice);
+    return { choice, handle, displayName };
   });
+  const noMatches = document.createElement("p");
+  noMatches.className = "artist-search-empty";
+  noMatches.setAttribute("role", "status");
+  artistNav.append(noMatches);
+
+  function filterArtists() {
+    const query = artistSearch.trim().replace(/^@/, "").toLowerCase();
+    let visible = 0;
+    for (const { choice, handle, displayName } of rows) {
+      const matches = (!starredOnly || starred.has(handle))
+        && (handle.includes(query) || displayName.toLowerCase().includes(query));
+      choice.hidden = !matches;
+      if (matches) visible += 1;
+    }
+    noMatches.hidden = visible > 0;
+    noMatches.textContent = !list.handles.length ? "No artists yet." : starredOnly && !query ? "No starred artists yet." : "No artists match your search.";
+  }
+  search.addEventListener("input", () => {
+    artistSearch = search.value;
+    artistsExpanded = true;
+    artistNav.hidden = false;
+    artistToggle.setAttribute("aria-expanded", "true");
+    filterArtists();
+  });
+  filterArtists();
   group.append(artistNav);
 
   const favorites = document.createElement("button");
@@ -785,6 +855,7 @@ function renderArtistChips() {
     const chip = document.createElement("button"); chip.type = "button"; chip.className = "artist-chip"; chip.textContent = `@${handle}`;
     chip.title = "Remove artist"; chip.addEventListener("click", async () => {
       activeList().handles = activeList().handles.filter((item) => item !== handle);
+      state.starredArtists = state.starredArtists.filter((item) => item !== handle);
       delete state.artistTags[handle];
       if (state.artistFilter === handle) {
         state.artistFilter = null;
@@ -844,6 +915,7 @@ async function fetchAndCacheArtist(handle, quiet, force, refresh) {
     if (canonicalHandle !== handle && activeList().handles.includes(handle)) {
       activeList().handles = [...new Set(activeList().handles.map((item) => item === handle ? canonicalHandle : item))];
       state.hiddenArtists = [...new Set(state.hiddenArtists.map((item) => item === handle ? canonicalHandle : item))];
+      state.starredArtists = [...new Set(state.starredArtists.map((item) => item === handle ? canonicalHandle : item))];
       if (state.artistTags[handle]) {
         state.artistTags[canonicalHandle] = [...new Set([...tagsForArtist(canonicalHandle), ...state.artistTags[handle]])];
         delete state.artistTags[handle];
