@@ -235,9 +235,8 @@ function renderLists() {
     const star = document.createElement("button");
     const isStarred = starred.has(handle);
     star.type = "button";
-    star.className = "artist-star";
+    star.className = "artist-star mark-button";
     star.dataset.handle = handle;
-    star.textContent = isStarred ? "★" : "☆";
     star.setAttribute("aria-label", `Star @${handle}`);
     star.setAttribute("aria-pressed", String(isStarred));
     star.title = isStarred ? "Remove artist star" : "Star artist";
@@ -451,19 +450,16 @@ function renderFeed() {
     card.querySelector(".caption").textContent = post.caption;
     card.querySelector(".tags").textContent = post.tags;
     const save = card.querySelector(".save-button");
-    const isSaved = state.savedPosts.includes(post.id);
-    save.classList.toggle("saved", isSaved);
-    save.textContent = isSaved ? "♥" : "♡";
-    save.title = isSaved ? "Remove from favourites" : "Save to favourites";
-    save.setAttribute("aria-label", isSaved ? "Remove post from favourites" : "Save post to favourites");
+    const updateSave = (saved) => {
+      save.setAttribute("aria-pressed", String(saved));
+      save.title = saved ? "Remove from favourites" : "Save to favourites";
+    };
+    updateSave(state.savedPosts.includes(post.id));
     save.addEventListener("click", async () => {
       const wasSaved = state.savedPosts.includes(post.id);
       state.savedPosts = wasSaved ? state.savedPosts.filter((id) => id !== post.id) : [...state.savedPosts, post.id];
       const nowSaved = !wasSaved;
-      save.classList.toggle("saved", nowSaved);
-      save.textContent = nowSaved ? "♥" : "♡";
-      save.title = nowSaved ? "Remove from favourites" : "Save to favourites";
-      save.setAttribute("aria-label", nowSaved ? "Remove post from favourites" : "Save post to favourites");
+      updateSave(nowSaved);
       renderLists();
       if (state.activeView === "favorites" && !nowSaved) {
         renderFeed();
@@ -768,8 +764,8 @@ async function refreshConnectionStatus() {
   $("#connectInstagramButton").textContent = status.authenticated ? "Update browser session" : "Use this browser session";
   instagramAuthenticated = status.authenticated;
   $("#manageButton").innerHTML = status.authenticated
-    ? "<span>＋</span><span>Add / edit artists</span>"
-    : "<span>＋</span><span>Connect Instagram</span>";
+    ? '<span aria-hidden="true">+</span><span>Add / edit artists</span>'
+    : '<span aria-hidden="true">+</span><span>Connect Instagram</span>';
   $("#manageButton").classList.toggle("connect-action", !status.authenticated);
   $("#instagramSettingsButton").hidden = !status.authenticated;
   const emptyState = $("#emptyState");

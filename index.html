@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e9e5dc" />
     <title>The Inkwell</title>
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <link rel="stylesheet" href="styles.css?v=8" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -27,8 +27,8 @@
           <nav id="listNav" class="list-nav"></nav>
         </div>
         <div class="sidebar-actions">
-          <button class="text-button connect-action" id="manageButton"><span>＋</span><span>Connect Instagram</span></button>
-          <button class="text-button" id="instagramSettingsButton" hidden><span>＋</span><span>Instagram settings</span></button>
+          <button class="text-button connect-action" id="manageButton"><span aria-hidden="true">+</span><span>Connect Instagram</span></button>
+          <button class="text-button" id="instagramSettingsButton" hidden><span aria-hidden="true">+</span><span>Instagram settings</span></button>
         </div>
       </aside>
       <div
@@ -71,7 +71,7 @@
             <label class="search-wrap">
               <span class="sr-only">Search captions and artists</span>
               <input id="searchInput" type="search" placeholder="Search the feed" />
-              <span aria-hidden="true">⌕</span>
+              <span class="search-icon" aria-hidden="true"></span>
             </label>
             <label class="flash-toggle">
               <input id="flashOnly" type="checkbox" />
@@ -182,20 +182,20 @@
       <article class="post-card">
         <div class="art-frame">
           <a class="art-link" target="_blank" rel="noreferrer"><div class="tattoo-art" aria-hidden="true"></div><span class="flash-stamp">FLASH</span></a>
-          <a class="video-link" target="_blank" rel="noreferrer" hidden><span aria-hidden="true">▶</span><span>Play on Instagram</span></a>
+          <a class="video-link" target="_blank" rel="noreferrer" hidden><span class="play-icon" aria-hidden="true"></span><span>Play on Instagram</span></a>
           <div class="carousel-controls" hidden>
-            <button class="carousel-prev" type="button" aria-label="Previous image">prev</button>
+            <button class="carousel-prev" type="button" aria-label="Previous image"><span class="chevron" aria-hidden="true"></span></button>
             <span class="carousel-count" aria-live="polite"></span>
-            <button class="carousel-next" type="button" aria-label="Next image">next</button>
+            <button class="carousel-next" type="button" aria-label="Next image"><span class="chevron" aria-hidden="true"></span></button>
           </div>
         </div>
         <div class="post-meta">
           <div class="artist-row"><span class="avatar"></span><a class="artist-profile-link" target="_blank" rel="noreferrer"><strong class="artist-name"></strong><span class="handle"></span></a><time></time></div>
           <p class="caption"></p>
-          <div class="post-actions"><button class="save-button" aria-label="Save post">♡</button><span class="tags"></span></div>
+          <div class="post-actions"><button class="save-button mark-button" type="button" aria-label="Save post to favourites"></button><span class="tags"></span></div>
         </div>
       </article>
     </template>
-    <script src="app.js?v=8" type="module"></script>
+    <script src="app.js?v=9" type="module"></script>
   </body>
 </html>
