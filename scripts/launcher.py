@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -29,15 +30,25 @@ def launch_server() -> None:
     if server_is_ready():
         print("Tattoo Inspo Feed is already running.")
         return
-    log = LOG_PATH.open("a")
-    subprocess.Popen(
-        ["npm", "start"],
-        cwd=ROOT,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-        env=os.environ.copy(),
-    )
+    # Finder doesn't inherit the terminal's Homebrew PATH.
+    node_path = os.pathsep.join((
+        os.environ.get("PATH", os.defpath),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ))
+    node = shutil.which("node", path=node_path)
+    if not node:
+        raise SystemExit("Node.js was not found. Install Node.js, then open The Inkwell again.")
+
+    with LOG_PATH.open("a") as log:
+        subprocess.Popen(
+            [node, "--env-file-if-exists=.env", "server.mjs"],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
     print("Starting Tattoo Inspo Feed", end="", flush=True)
     for _ in range(40):
         if server_is_ready():

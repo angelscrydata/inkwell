@@ -9,4 +9,7 @@ if [[ ! -d "$PROJECT_DIR" ]]; then
   exit 1
 fi
 
-nohup "$PROJECT_DIR/.venv/bin/python" "$PROJECT_DIR/scripts/launcher.py" >> "$PROJECT_DIR/.tattoo-feed.log" 2>&1 &
+if ! "$PROJECT_DIR/.venv/bin/python" "$PROJECT_DIR/scripts/launcher.py" >> "$PROJECT_DIR/.tattoo-feed.log" 2>&1; then
+  /usr/bin/osascript -e 'display alert "The Inkwell couldn’t start." message "Open .tattoo-feed.log in the project folder for details."'
+  exit 1
+fi
