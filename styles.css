@@ -22,6 +22,7 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; color: var(--ink); background: var(--paper); min-width: 320px; }
 button, input, textarea { font: inherit; }
 button { color: inherit; }
@@ -78,6 +79,15 @@ main { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr)
 .text-button.connect-action:hover { background: var(--ink); color: var(--paper); }
 .feed-shell { position: relative; grid-column: 2; min-height: calc(100vh - var(--topbar-height)); padding: 38px clamp(24px, 3.2vw, 84px) 80px; width: 100%; }
 .feed-body { position: relative; }
+.feed-body, .feed-heading { scroll-margin-top: calc(var(--topbar-height) + 16px); }
+.feed-body:focus, .feed-heading:focus { outline: none; }
+.feed-shell:has(.refresh-banner:not([hidden])) .feed-body { scroll-margin-top: calc(var(--topbar-height) + 80px); }
+.refresh-banner { position: sticky; top: calc(var(--topbar-height) + 6px); z-index: 9; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--paper); box-shadow: 0 3px 10px rgba(23,23,22,.08); font-size: 12px; }
+.refresh-banner[hidden], .refresh-banner [hidden] { display: none; }
+.refresh-banner > div { flex: 1; min-width: min(100%, 180px); }
+.refresh-banner progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--accent); }
+.refresh-banner button { padding: 5px 9px; border: 1px solid var(--ink); background: var(--accent); font-weight: 700; cursor: pointer; }
+.refresh-banner #dismissRefresh { background: transparent; border-color: var(--line); }
 .feed-body:has(.feed-grid[data-columns="1"]) { max-width: 720px; }
 .feed-resize-handle { position: absolute; z-index: 7; top: 0; right: -14px; bottom: 0; width: 14px; cursor: col-resize; touch-action: none; }
 .feed-resize-handle::before { content: ""; position: sticky; display: block; top: calc(50vh - 30px); margin-left: 7px; width: 2px; height: 60px; border-radius: 2px; background: var(--ink); opacity: .24; transition: width .15s, background-color .15s, opacity .15s; }
@@ -106,7 +116,7 @@ h1 .artist-profile-link:hover { text-decoration-line: underline; }
 .refresh-control { position: relative; display: grid; align-items: start; }
 .refresh-control button { height: 34px; border: 1px solid var(--ink); background: transparent; padding: 0 12px; cursor: pointer; font-size: 11px; font-weight: 700; text-align: center; }
 .refresh-control button:hover { background: var(--accent); }
-.refresh-control button:disabled { cursor: wait; opacity: .55; }
+.refresh-control button:disabled { cursor: default; opacity: .65; }
 .refresh-control span { position: absolute; top: 38px; left: 0; right: 0; min-height: 11px; color: var(--muted); font-size: 9px; line-height: 1.2; text-align: center; }
 .search-wrap { position: relative; grid-column: 1 / -1; border-bottom: 1px solid var(--ink); display: flex; width: 100%; align-items: center; }
 .search-wrap input { border: 0; background: transparent; padding: 10px 30px 10px 0; width: 100%; min-width: 0; outline: none; }
@@ -173,7 +183,7 @@ h1 .artist-profile-link:hover { text-decoration-line: underline; }
 .load-more-wrap { display: grid; justify-items: center; gap: 8px; margin: 26px auto 0; }
 .load-more-wrap button { border: 1px solid var(--ink); background: transparent; padding: 11px 18px; cursor: pointer; font-weight: 700; }
 .load-more-wrap button:hover { background: var(--accent); }
-.load-more-wrap button:disabled { cursor: wait; opacity: .55; }
+.load-more-wrap button:disabled { cursor: default; opacity: .55; }
 .load-more-wrap p { min-height: 18px; margin: 0; color: var(--muted); font-size: 11px; text-align: center; }
 dialog { width: min(92vw, 520px); border: 1px solid var(--ink); background: var(--paper); color: var(--ink); padding: 0; box-shadow: 14px 14px 0 rgba(23,23,22,.3); }
 dialog::backdrop { background: rgba(20,19,17,.65); backdrop-filter: blur(3px); }

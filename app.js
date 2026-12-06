@@ -13,6 +13,8 @@ const queuedArtists = new Set();
 let activeArtistDownloads = 0;
 const maxConcurrentArtistDownloads = 3;
 let refreshRun = null;
+const pendingPosts = new Map();
+let loadingOlderPosts = false;
 
 async function loadState() {
   const [stateResponse, postsResponse] = await Promise.all([
@@ -49,7 +51,7 @@ async function loadState() {
 
 function persist() {
   const snapshot = JSON.stringify(state);
-  persistQueue = persistQueue.then(async () => {
+  persistQueue = persistQueue.catch(() => {}).then(async () => {
     const response = await fetch("/api/state", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -60,6 +62,21 @@ function persist() {
   return persistQueue;
 }
 function activeList() { return state.lists.find((list) => list.id === state.active) || state.lists[0]; }
+function mergePosts(incoming) {
+  const ids = new Set(incoming.map((post) => post.id));
+  posts = [...incoming, ...posts.filter((post) => !ids.has(post.id))];
+}
+
+function openView(view, value = null) {
+  const previousView = currentViewKey();
+  state.activeView = view;
+  state.activeTag = view === "tag" ? value : null;
+  state.artistFilter = view === "artist" ? value : null;
+  if (previousView === currentViewKey()) return;
+  render();
+  persist();
+  jumpToFeed(".feed-heading");
+}
 function artistName(handle) { return posts.find((post) => post.handle === handle)?.name || `@${handle}`; }
 function renderAvatar(avatar, handle, name = handle) {
   avatar.setAttribute("aria-hidden", "true");
@@ -114,13 +131,7 @@ function renderLists() {
   const expanded = artistsExpanded;
   button.className = `list-item${state.activeView === "all" ? " active" : ""}`;
   button.innerHTML = `All artists <span class="list-count">${list.handles.length}</span>`;
-  button.addEventListener("click", () => {
-    state.activeView = "all";
-    state.activeTag = null;
-    state.artistFilter = null;
-    persist();
-    render();
-  });
+  button.addEventListener("click", () => openView("all"));
   listNav.append(button);
 
   const artistToggle = document.createElement("button");
@@ -193,13 +204,7 @@ function renderLists() {
     const displayName = artistName(handle);
     artistButton.title = `${displayName} · @${handle}`;
     artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
-    artistButton.addEventListener("click", () => {
-      state.activeView = "artist";
-      state.activeTag = null;
-      state.artistFilter = handle;
-      persist();
-      render();
-    });
+    artistButton.addEventListener("click", () => openView("artist", handle));
     artistButton.prepend(avatar);
     choice.append(artistButton, checkbox);
     artistNav.append(choice);
@@ -210,13 +215,7 @@ function renderLists() {
   favorites.className = `list-item${state.activeView === "favorites" ? " active" : ""}`;
   const favoriteCount = posts.filter((post) => state.savedPosts.includes(post.id)).length;
   favorites.innerHTML = `Favourites <span class="list-count">${favoriteCount}</span>`;
-  favorites.addEventListener("click", () => {
-    state.activeView = "favorites";
-    state.activeTag = null;
-    state.artistFilter = null;
-    persist();
-    render();
-  });
+  favorites.addEventListener("click", () => openView("favorites"));
   listNav.append(favorites);
 
   const tagHeading = document.createElement("p");
@@ -243,13 +242,7 @@ function renderLists() {
     countLabel.className = "list-count";
     countLabel.textContent = count;
     tagButton.append(label, countLabel);
-    tagButton.addEventListener("click", () => {
-      state.activeView = "tag";
-      state.activeTag = tag;
-      state.artistFilter = null;
-      persist();
-      render();
-    });
+    tagButton.addEventListener("click", () => openView("tag", tag));
     tagNav.append(tagButton);
   });
   listNav.append(tagNav);
@@ -277,7 +270,7 @@ function renderFeed() {
     .filter((post) => !dateFrom || new Date(post.date) >= new Date(`${dateFrom}T00:00:00`))
     .filter((post) => !dateTo || new Date(post.date) <= new Date(`${dateTo}T23:59:59`))
     .filter((post) => !query || `${post.name} ${post.handle} ${post.caption} ${post.tags}`.toLowerCase().includes(query))
-    .sort((a, b) => new Date(b.date) - new Date(a.date));
+    .sort((a, b) => new Date(b.date) - new Date(a.date) || a.id.localeCompare(b.id));
 
   const totalPages = Math.max(1, Math.ceil(visible.length / postsPerPage));
   const page = Math.min(currentPage(), totalPages);
@@ -403,8 +396,7 @@ function renderFeed() {
       save.setAttribute("aria-label", nowSaved ? "Remove post from favourites" : "Save post to favourites");
       renderLists();
       if (state.activeView === "favorites" && !nowSaved) {
-        card.remove();
-        if (!feed.querySelector(".post-card")) renderFeed();
+        renderFeed();
       }
       await persist();
     });
@@ -498,7 +490,7 @@ $("#flashOnly").addEventListener("change", () => { resetCurrentPage(); renderFee
 $("#blackAndWhite").addEventListener("change", (event) => {
   state.blackAndWhite = event.currentTarget.checked;
   persist();
-  renderFeed();
+  feed.classList.toggle("show-color", !state.blackAndWhite);
 });
 $("#dateFrom").addEventListener("change", () => { resetCurrentPage(); renderFeed(); });
 $("#dateTo").addEventListener("change", () => { resetCurrentPage(); renderFeed(); });
@@ -518,9 +510,15 @@ document.querySelectorAll(".width-control button[data-columns]").forEach((button
 
 function goToPage(page) {
   setCurrentPage(page);
-  persist();
   renderFeed();
-  $(".feed-body").scrollIntoView({ behavior: "smooth", block: "start" });
+  persist();
+  jumpToFeed();
+}
+
+function jumpToFeed(selector = ".feed-body") {
+  const section = $(selector);
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ block: "start" });
 }
 
 $("#previousPageButton").addEventListener("click", () => goToPage(currentPage() - 1));
@@ -616,6 +614,7 @@ window.addEventListener("resize", () => {
 });
 
 async function loadMorePosts() {
+  if (loadingOlderPosts || queuedArtists.size) return;
   const list = activeList();
   const selectedArtist = state.activeView === "artist" && list.handles.includes(state.artistFilter) ? state.artistFilter : null;
   const handles = selectedArtist
@@ -628,33 +627,43 @@ async function loadMorePosts() {
   const button = $("#loadMoreButton");
   const status = $("#loadMoreStatus");
   if (handles.length === 0) { status.textContent = "Check at least one artist first."; return; }
-  const relevant = posts.filter((post) => handles.includes(post.handle));
   const toValue = $("#dateTo").value;
-  const toDate = toValue ? new Date(`${toValue}T23:59:59Z`) : null;
-  const eligible = toDate ? relevant.filter((post) => new Date(post.date) <= toDate) : relevant;
-  const before = eligible.length
-    ? new Date(Math.min(...eligible.map((post) => new Date(post.date).getTime()))).toISOString()
-    : toDate?.toISOString() || "";
-  const after = $("#dateFrom").value ? `${$("#dateFrom").value}T00:00:00Z` : "";
-  button.disabled = true;
+  const upperBound = toValue ? new Date(`${toValue}T00:00:00`) : null;
+  if (upperBound) upperBound.setDate(upperBound.getDate() + 1);
+  const oldestByHandle = new Map();
+  for (const post of posts) {
+    if (!handles.includes(post.handle)) continue;
+    const date = Date.parse(post.date);
+    if (!Number.isFinite(date) || (upperBound && date >= upperBound.getTime())) continue;
+    oldestByHandle.set(post.handle, Math.min(date, oldestByHandle.get(post.handle) ?? date));
+  }
+  const beforeByHandle = Object.fromEntries(handles.map((handle) => {
+    const oldest = oldestByHandle.get(handle);
+    return [handle, oldest === undefined ? upperBound?.toISOString() || "" : new Date(oldest).toISOString()];
+  }));
+  const after = $("#dateFrom").value ? new Date(`${$("#dateFrom").value}T00:00:00`).toISOString() : "";
+  loadingOlderPosts = true;
+  updateDownloadStatus();
   button.textContent = "Loading…";
   status.textContent = `Fetching older posts for ${handles.length} artist${handles.length === 1 ? "" : "s"}…`;
   try {
     const response = await fetch("/api/instagram/load-more", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handles, before, after, limit: 12 })
+      body: JSON.stringify({ handles, beforeByHandle, after, limit: 12 })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not load more posts");
-    const ids = new Set(result.posts.map((post) => post.id));
-    posts = [...result.posts, ...posts.filter((post) => !ids.has(post.id))];
+    mergePosts(result.posts);
     render();
-    status.textContent = `Cached ${result.posts.length} more post${result.posts.length === 1 ? "" : "s"}.`;
+    const failures = result.errors?.length || 0;
+    status.textContent = `Cached ${result.posts.length} more post${result.posts.length === 1 ? "" : "s"}.${failures ? ` No posts returned for ${failures} artist${failures === 1 ? "" : "s"}.` : ""}`;
   } catch (error) {
     status.textContent = error.message;
   } finally {
-    button.disabled = false;
+    loadingOlderPosts = false;
+    runArtistDownloads();
+    updateDownloadStatus();
     button.textContent = "Load more posts";
   }
 }
@@ -685,7 +694,7 @@ async function refreshConnectionStatus() {
   }
   if (status.authenticated && !startupRefreshStarted) {
     startupRefreshStarted = true;
-    activeList().handles.forEach((handle) => enqueueArtistDownload(handle, true));
+    if (!queuedArtists.size && activeList().handles.length) startRefresh(false);
   }
   return status;
 }
@@ -796,19 +805,25 @@ function setArtistStatus(message, error = false) {
 }
 
 function updateDownloadStatus() {
-  const remaining = artistDownloadQueue.length + activeArtistDownloads;
-  if (!remaining) return;
-  const message = `Downloading ${remaining} artist${remaining === 1 ? "" : "s"} in the background (${activeArtistDownloads} active)…`;
-  $("#loadMoreStatus").textContent = message;
-  $("#refreshArtistsButton").disabled = true;
-  $("#refreshArtistsStatus").textContent = refreshRun
-    ? `Checking ${refreshRun.completed} of ${refreshRun.total} artists…`
-    : `${activeArtistDownloads} active · ${artistDownloadQueue.length} waiting`;
-  setArtistStatus(message);
+  const busy = Boolean(queuedArtists.size || loadingOlderPosts);
+  $("#refreshArtistsButton").disabled = busy;
+  $("#loadMoreButton").disabled = busy;
+  $("#refreshArtistsButton").textContent = refreshRun ? "Checking for posts…" : "Find new posts";
+  if (refreshRun) {
+    const progress = $("#refreshProgress");
+    progress.max = refreshRun.total;
+    progress.value = refreshRun.completed;
+    progress.hidden = false;
+    $("#refreshMessage").textContent = `Checking artists · ${refreshRun.completed} of ${refreshRun.total}`;
+    $("#refreshBanner").hidden = false;
+    $("#showNewPosts").hidden = true;
+    $("#dismissRefresh").hidden = true;
+  } else if (queuedArtists.size) {
+    setArtistStatus(`Downloading posts for ${queuedArtists.size} artist${queuedArtists.size === 1 ? "" : "s"}…`);
+  }
 }
 
-async function fetchAndCacheArtist(handle, quiet = false, force = false) {
-  const existingIds = new Set(posts.map((post) => post.id));
+async function fetchAndCacheArtist(handle, quiet, force, refresh) {
   try {
     const response = await fetch("/api/instagram", {
       method: "POST",
@@ -817,58 +832,73 @@ async function fetchAndCacheArtist(handle, quiet = false, force = false) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not fetch Instagram posts");
-    const newIds = new Set(result.posts.map((post) => post.id));
-    posts = [...result.posts, ...posts.filter((post) => !newIds.has(post.id))];
+    if (refresh) {
+      const existingIds = new Set(posts.map((post) => post.id));
+      for (const post of result.posts) {
+        if (!existingIds.has(post.id)) pendingPosts.set(post.id, post);
+      }
+    } else {
+      mergePosts(result.posts);
+    }
     const canonicalHandle = result.posts[0]?.handle || result.handle || handle;
-    if (activeList().handles.includes(handle)) {
+    if (canonicalHandle !== handle && activeList().handles.includes(handle)) {
       activeList().handles = [...new Set(activeList().handles.map((item) => item === handle ? canonicalHandle : item))];
-      state.hiddenArtists = state.hiddenArtists.filter((item) => item !== handle && item !== canonicalHandle);
-      if (canonicalHandle !== handle && state.artistTags[handle]) {
+      state.hiddenArtists = [...new Set(state.hiddenArtists.map((item) => item === handle ? canonicalHandle : item))];
+      if (state.artistTags[handle]) {
         state.artistTags[canonicalHandle] = [...new Set([...tagsForArtist(canonicalHandle), ...state.artistTags[handle]])];
         delete state.artistTags[handle];
       }
       if (state.artistFilter === handle) state.artistFilter = canonicalHandle;
+      await persist();
     }
-    renderArtistChips();
-    render();
-    await persist();
+    if (!refresh) {
+      renderArtistChips();
+      render();
+    }
     if (!quiet) setArtistStatus(`@${canonicalHandle} is ready with ${result.posts.length} post${result.posts.length === 1 ? "" : "s"}.`);
-    return { newCount: result.posts.filter((post) => !existingIds.has(post.id)).length };
+    return true;
   } catch (error) {
     if (!quiet) setArtistStatus(`Could not finish @${handle}: ${error.message}`, true);
-    $("#loadMoreStatus").textContent = `Could not finish @${handle}: ${error.message}`;
-    return { newCount: 0, error: error.message };
+    return false;
   }
 }
 
+function finishRefresh() {
+  const { failures, total, manual } = refreshRun;
+  refreshRun = null;
+  if (!posts.length && pendingPosts.size) {
+    mergePosts([...pendingPosts.values()]);
+    pendingPosts.clear();
+    render();
+  }
+  const count = pendingPosts.size;
+  const message = failures === total ? "Couldn’t check Instagram. Check your connection and try again."
+    : `${count ? `${count} new post${count === 1 ? "" : "s"} ready` : failures ? "No new posts from artists checked" : "You’re up to date"}${failures ? ` · ${failures} artist${failures === 1 ? "" : "s"} couldn’t be checked` : ""}`;
+  $("#refreshProgress").hidden = true;
+  $("#refreshMessage").textContent = message;
+  $("#refreshBanner").hidden = !(manual || count || failures);
+  $("#showNewPosts").hidden = !count;
+  $("#dismissRefresh").hidden = Boolean(count);
+  $("#showNewPosts").textContent = "Update feed";
+}
+
 function runArtistDownloads() {
+  if (loadingOlderPosts) return;
   while (activeArtistDownloads < maxConcurrentArtistDownloads && artistDownloadQueue.length) {
     const { handle, quiet, force, refresh } = artistDownloadQueue.shift();
     activeArtistDownloads += 1;
     updateDownloadStatus();
-    fetchAndCacheArtist(handle, quiet, force).then((result) => {
+    fetchAndCacheArtist(handle, quiet, force, refresh).then((succeeded) => {
       if (refreshRun && refresh) {
         refreshRun.completed += 1;
-        refreshRun.newPosts += result.newCount;
-        if (result.error) refreshRun.failures += 1;
+        if (!succeeded) refreshRun.failures += 1;
+        if (refreshRun.completed === refreshRun.total) finishRefresh();
       }
     }).finally(() => {
       activeArtistDownloads -= 1;
       queuedArtists.delete(handle);
-      if (!artistDownloadQueue.length && !activeArtistDownloads) {
-        $("#loadMoreStatus").textContent = "Artists are up to date.";
-        $("#refreshArtistsButton").disabled = false;
-        if (refreshRun) {
-          const failureNote = refreshRun.failures ? ` · ${refreshRun.failures} failed` : "";
-          $("#refreshArtistsStatus").textContent = `Checked ${refreshRun.total} · ${refreshRun.newPosts} new${failureNote}`;
-          refreshRun = null;
-        } else {
-          $("#refreshArtistsStatus").textContent = "Up to date";
-        }
-      } else {
-        updateDownloadStatus();
-      }
       runArtistDownloads();
+      updateDownloadStatus();
     });
   }
 }
@@ -878,17 +908,33 @@ function enqueueArtistDownload(handle, quiet = false, force = false, refresh = f
   queuedArtists.add(handle);
   artistDownloadQueue.push({ handle, quiet, force, refresh });
   runArtistDownloads();
+  updateDownloadStatus();
 }
 
-$("#refreshArtistsButton").addEventListener("click", () => {
+function startRefresh(manual) {
   const handles = [...activeList().handles];
   if (!handles.length) {
     $("#refreshArtistsStatus").textContent = "Add an artist first";
     return;
   }
-  refreshRun = { total: handles.length, completed: 0, newPosts: 0, failures: 0 };
-  $("#refreshArtistsStatus").textContent = `Checking 0 of ${handles.length} artists…`;
-  handles.forEach((handle) => enqueueArtistDownload(handle, true, true, true));
+  $("#refreshArtistsStatus").textContent = "";
+  refreshRun = { total: handles.length, completed: 0, failures: 0, manual };
+  handles.forEach((handle) => enqueueArtistDownload(handle, true, manual, true));
+}
+
+$("#refreshArtistsButton").addEventListener("click", () => startRefresh(true));
+$("#dismissRefresh").addEventListener("click", () => {
+  $("#refreshBanner").hidden = true;
+  $(".feed-body").focus({ preventScroll: true });
+});
+$("#showNewPosts").addEventListener("click", () => {
+  mergePosts([...pendingPosts.values()]);
+  pendingPosts.clear();
+  $("#refreshBanner").hidden = true;
+  resetCurrentPage();
+  render();
+  persist();
+  jumpToFeed();
 });
 
 async function addArtist() {

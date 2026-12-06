@@ -38,27 +38,34 @@ function safeId(value) {
   return String(value || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "-");
 }
 
+async function readMediaPaths() {
+  const files = await readdir(mediaDirectory).catch(() => []);
+  return new Set(files.map((file) => `/data/media/${file}`));
+}
+
+function cachedImagePath(id, localFiles) {
+  const base = `/data/media/${safeId(id)}`;
+  return ["jpg", "png", "webp"].map((ext) => `${base}.${ext}`).find((url) => localFiles.has(url));
+}
+
 async function readCachedPosts() {
-  const [posts, files] = await Promise.all([
+  const [posts, localFiles] = await Promise.all([
     readJsonFile(postsFile, []),
-    readdir(mediaDirectory).catch(() => [])
+    readMediaPaths()
   ]);
-  const localFiles = new Set(files.map((file) => `/data/media/${file}`));
   const avatars = new Map(posts
     .filter((post) => localFiles.has(post.avatarUrl))
     .map((post) => [post.handle, post.avatarUrl]));
   for (const { handle } of posts) {
     if (!handle || avatars.has(handle)) continue;
-    const base = `/data/media/${safeId(`avatar-${handle}`)}`;
-    const avatar = ["jpg", "png", "webp"].map((ext) => `${base}.${ext}`).find((url) => localFiles.has(url));
-    avatars.set(handle, avatar);
+    avatars.set(handle, cachedImagePath(`avatar-${handle}`, localFiles));
   }
   return posts.map((post) => ({ ...post, avatarUrl: avatars.get(post.handle) || post.avatarUrl }));
 }
 
 async function cacheImage(remoteUrl, id, { localOnly = false } = {}) {
   if (!remoteUrl) return null;
-  const response = await fetch(remoteUrl);
+  const response = await fetch(remoteUrl, { signal: AbortSignal.timeout(15_000) });
   const contentType = response.headers.get("content-type") || "";
   if (!response.ok || (localOnly && !contentType.startsWith("image/"))) return localOnly ? null : remoteUrl;
   const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
@@ -72,6 +79,7 @@ async function normalizeInstagramItems(items, handle) {
   if (!Array.isArray(items) || items.length === 0) throw new Error(`No public posts found for @${handle}.`);
   const normalized = [];
   const cachedAvatars = new Map();
+  const localFiles = await readMediaPaths();
   for (const item of items) {
     const id = safeId(item.id || item.shortCode || item.url);
     const remoteImage = item.displayUrl || item.imageUrl || item.thumbnailUrl || item.images?.[0];
@@ -79,11 +87,20 @@ async function normalizeInstagramItems(items, handle) {
     const listedImages = Array.isArray(item.images) ? item.images.filter(Boolean) : [];
     const remoteImages = [...new Set(listedImages.length > 1 ? listedImages : childImages.length > 1 ? childImages : [remoteImage].filter(Boolean))];
     if (remoteImages.length === 0) continue;
-    const imageUrls = await Promise.all(remoteImages.map((url, index) => cacheImage(url, `${id}-${index + 1}`)));
+    const imageUrls = [];
+    for (let offset = 0; offset < remoteImages.length; offset += 3) {
+      const batch = await Promise.all(remoteImages.slice(offset, offset + 3).map(async (url, index) => {
+        const mediaId = `${id}-${offset + index + 1}`;
+        return cachedImagePath(mediaId, localFiles) || await cacheImage(url, mediaId).catch(() => url);
+      }));
+      imageUrls.push(...batch);
+    }
     const normalizedHandle = (item.ownerUsername || item.username || handle).toLowerCase();
     const remoteAvatar = item.ownerProfilePicUrl || item.profilePicUrl || item.owner?.profilePicUrl;
     if (remoteAvatar && !cachedAvatars.has(normalizedHandle)) {
-      cachedAvatars.set(normalizedHandle, await cacheImage(remoteAvatar, `avatar-${normalizedHandle}`, { localOnly: true }).catch(() => null));
+      const avatarId = `avatar-${normalizedHandle}`;
+      cachedAvatars.set(normalizedHandle, cachedImagePath(avatarId, localFiles)
+        || await cacheImage(remoteAvatar, avatarId, { localOnly: true }).catch(() => null));
     }
     normalized.push({
       id: `ig-${id}`,
@@ -108,7 +125,7 @@ async function normalizeInstagramItems(items, handle) {
     throw new Error(detail ? `Instagram scraper returned no posts: ${detail}` : `No usable public posts found for @${handle}.`);
   }
 
-  postsWriteQueue = postsWriteQueue.then(async () => {
+  postsWriteQueue = postsWriteQueue.catch(() => {}).then(async () => {
     const existing = await readCachedPosts();
     const localAvatars = new Map(existing
       .filter((post) => post.avatarUrl?.startsWith("/data/media/"))
@@ -121,7 +138,8 @@ async function normalizeInstagramItems(items, handle) {
     merged.forEach((post) => {
       if (localAvatars.has(post.handle)) post.avatarUrl = localAvatars.get(post.handle);
     });
-    await writeFile(postsFile, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+    await writeFile(`${postsFile}.tmp`, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+    await rename(`${postsFile}.tmp`, postsFile);
   });
   await postsWriteQueue;
   return normalized;
@@ -234,17 +252,32 @@ async function getInstagramPosts(handle, force = false) {
     if (posts.length > 0) return { posts, cached: true, fetchedAt: entry.fetchedAt };
   }
 
+  const connection = await getDownloadConnectionStatus();
+  if (!connection.authenticated) {
+    const error = new Error("Connect Instagram before fetching posts.");
+    error.status = 401;
+    throw error;
+  }
   const initialLimit = Number(process.env.INSTAGRAM_POST_LIMIT || process.env.INSTALOADER_POST_LIMIT || process.env.APIFY_POST_LIMIT || 24);
   const posts = await scrapeInstagram(handle, { limit: initialLimit });
   const fetchedAt = new Date().toISOString();
-  cacheWriteQueue = cacheWriteQueue.then(async () => {
+  cacheWriteQueue = cacheWriteQueue.catch(() => {}).then(async () => {
     const latestCache = await readJsonFile(cacheFile, { artists: {} });
     latestCache.artists ||= {};
     latestCache.artists[handle] = { fetchedAt, postIds: posts.map((post) => post.id) };
-    await writeFile(cacheFile, `${JSON.stringify(latestCache, null, 2)}\n`, "utf8");
+    await writeFile(`${cacheFile}.tmp`, `${JSON.stringify(latestCache, null, 2)}\n`, "utf8");
+    await rename(`${cacheFile}.tmp`, cacheFile);
   });
   await cacheWriteQueue;
   return { posts, cached: false, fetchedAt, source: process.env.INSTAGRAM_SOURCE || "gallery-dl" };
+}
+
+let downloadConnectionCheck;
+function getDownloadConnectionStatus() {
+  if (!downloadConnectionCheck) {
+    downloadConnectionCheck = getInstagramStatus().finally(() => { downloadConnectionCheck = undefined; });
+  }
+  return downloadConnectionCheck;
 }
 
 async function getInstagramStatus() {
@@ -363,12 +396,6 @@ createServer(async (request, response) => {
 
   if (url.pathname === "/api/instagram" && request.method === "POST") {
     try {
-      const connection = await getInstagramStatus();
-      if (!connection.authenticated) {
-        const error = new Error("Connect Instagram before adding artists.");
-        error.status = 401;
-        throw error;
-      }
       const { handle, force = false } = JSON.parse(await readRequestBody(request));
       if (!/^[a-zA-Z0-9._]+$/.test(handle || "")) throw new Error("Invalid Instagram handle");
       const result = await getInstagramPosts(handle.toLowerCase(), Boolean(force));
@@ -381,14 +408,14 @@ createServer(async (request, response) => {
 
   if (url.pathname === "/api/instagram/load-more" && request.method === "POST") {
     try {
-      const { handles, before = "", after = "", limit = 12 } = JSON.parse(await readRequestBody(request));
+      const { handles, before = "", beforeByHandle, after = "", limit = 12 } = JSON.parse(await readRequestBody(request));
       const cleanHandles = [...new Set((handles || []).map((handle) => String(handle).toLowerCase()).filter((handle) => /^[a-zA-Z0-9._]+$/.test(handle)))].slice(0, 30);
       if (cleanHandles.length === 0) throw new Error("Choose at least one artist first.");
       const collected = [];
       const errors = [];
       for (const handle of cleanHandles) {
         try {
-          collected.push(...await scrapeInstaloader(handle, { limit, before, after }));
+          collected.push(...await scrapeInstaloader(handle, { limit, before: beforeByHandle?.[handle] ?? before, after }));
         } catch (error) {
           errors.push({ handle, error: error.stderr?.trim() || error.message });
         }
