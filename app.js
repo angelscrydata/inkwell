@@ -594,6 +594,22 @@ function jumpToFeed(selector = ".feed-body") {
 $("#previousPageButton").addEventListener("click", () => goToPage(currentPage() - 1));
 $("#nextPageButton").addEventListener("click", () => goToPage(currentPage() + 1));
 
+$(".brand").addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  state.activeView = "all";
+  state.activeTag = null;
+  state.artistFilter = null;
+  $("#searchInput").value = "";
+  $("#flashOnly").checked = false;
+  $("#dateFrom").value = "";
+  $("#dateTo").value = "";
+  resetCurrentPage();
+  render();
+  persist();
+  window.scrollTo({ top: 0 });
+});
+
 const feedResizeHandle = $("#feedResizeHandle");
 let resizingFeed = false;
 
