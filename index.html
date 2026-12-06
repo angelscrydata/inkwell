@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e9e5dc" />
     <title>The Inkwell</title>
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=5" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -22,9 +22,11 @@
 
     <main id="top">
       <aside class="sidebar" aria-label="Artists">
-        <div>
-          <p class="eyebrow">Your artists</p>
+        <p class="eyebrow">Your library</p>
+        <div class="sidebar-scroll">
           <nav id="listNav" class="list-nav"></nav>
+        </div>
+        <div class="sidebar-actions">
           <button class="text-button connect-action" id="manageButton"><span>＋</span><span>Connect Instagram</span></button>
           <button class="text-button" id="instagramSettingsButton" hidden><span>＋</span><span>Instagram settings</span></button>
         </div>
@@ -186,6 +188,6 @@
         </div>
       </article>
     </template>
-    <script src="app.js?v=4" type="module"></script>
+    <script src="app.js?v=5" type="module"></script>
   </body>
 </html>

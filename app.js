@@ -7,7 +7,7 @@ let persistQueue = Promise.resolve();
 const $ = (selector) => document.querySelector(selector);
 const listNav = $("#listNav");
 const feed = $("#feed");
-const expandedLists = new Set();
+let artistsExpanded = false;
 const artistDownloadQueue = [];
 const queuedArtists = new Set();
 let activeArtistDownloads = 0;
@@ -28,6 +28,8 @@ async function loadState() {
   state.hiddenArtists ||= [];
   state.artistTags ||= {};
   state.pages ||= {};
+  state.artistSort = state.artistSort === "recent" ? "recent" : "alphabetical";
+  artistsExpanded = state.activeView === "artist" || Boolean(state.artistFilter);
   state.activeView ||= state.artistFilter ? "artist" : "all";
   state.activeTag ||= null;
   state.blackAndWhite ??= false;
@@ -59,7 +61,25 @@ function persist() {
 }
 function activeList() { return state.lists.find((list) => list.id === state.active) || state.lists[0]; }
 function artistName(handle) { return posts.find((post) => post.handle === handle)?.name || `@${handle}`; }
-function artistAvatar(handle) { return posts.find((post) => post.handle === handle && post.avatarUrl)?.avatarUrl || ""; }
+function renderAvatar(avatar, handle, name = handle) {
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = Array.from(name.trim().replace(/^@/, "") || handle)[0]?.toUpperCase() || "";
+  const candidates = [...new Set(posts.filter((post) => post.handle === handle && post.avatarUrl).map((post) => post.avatarUrl))];
+  const urls = [
+    ...candidates.filter((url) => url.startsWith("/data/media/")),
+    ...candidates.filter((url) => !url.startsWith("/data/media/")).slice(0, 1)
+  ];
+  if (!urls.length) return;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  image.addEventListener("error", () => {
+    if (urls.length) image.src = urls.shift();
+    else image.remove();
+  });
+  image.src = urls.shift();
+  avatar.append(image);
+}
 function cleanTag(value) {
   return value
     .trim()
@@ -91,22 +111,34 @@ function renderLists() {
   const group = document.createElement("div");
   group.className = "list-group";
   const button = document.createElement("button");
-  const expanded = expandedLists.has("all");
+  const expanded = artistsExpanded;
   button.className = `list-item${state.activeView === "all" ? " active" : ""}`;
   button.innerHTML = `All artists <span class="list-count">${list.handles.length}</span>`;
-  button.setAttribute("aria-expanded", String(expanded));
   button.addEventListener("click", () => {
-    expanded ? expandedLists.delete("all") : expandedLists.add("all");
     state.activeView = "all";
     state.activeTag = null;
     state.artistFilter = null;
     persist();
     render();
   });
-  group.append(button);
+  listNav.append(button);
+
+  const artistToggle = document.createElement("button");
+  artistToggle.type = "button";
+  artistToggle.className = "rail-section rail-disclosure";
+  artistToggle.textContent = "Browse artists";
+  artistToggle.setAttribute("aria-expanded", String(expanded));
+  artistToggle.setAttribute("aria-controls", "artistDirectory");
+  artistToggle.addEventListener("click", () => {
+    artistsExpanded = !artistsExpanded;
+    artistNav.hidden = !artistsExpanded;
+    artistToggle.setAttribute("aria-expanded", String(artistsExpanded));
+  });
+  group.append(artistToggle);
 
   const artistNav = document.createElement("div");
   artistNav.className = "artist-subnav";
+  artistNav.id = "artistDirectory";
   artistNav.hidden = !expanded;
   const tools = document.createElement("div");
   tools.className = "artist-subnav-tools";
@@ -121,10 +153,24 @@ function renderLists() {
     persist();
     render();
   });
-  tools.append(toggleAll);
+  const sort = document.createElement("select");
+  sort.setAttribute("aria-label", "Sort artists");
+  sort.innerHTML = '<option value="alphabetical">A–Z</option><option value="recent">Recently added</option>';
+  sort.value = state.artistSort;
+  sort.addEventListener("change", () => {
+    state.artistSort = sort.value;
+    persist();
+    renderLists();
+    listNav.querySelector("select").focus({ preventScroll: true });
+  });
+  tools.append(sort, toggleAll);
   artistNav.append(tools);
 
-  [...list.handles].sort((a, b) => a.localeCompare(b)).forEach((handle) => {
+  // The library stores handles in the order they were added.
+  const handles = [...list.handles];
+  if (state.artistSort === "recent") handles.reverse();
+  else handles.sort((a, b) => a.localeCompare(b));
+  handles.forEach((handle) => {
     const choice = document.createElement("div");
     choice.className = `artist-choice${state.activeView === "artist" && state.artistFilter === handle ? " active" : ""}`;
     const checkbox = document.createElement("input");
@@ -140,13 +186,12 @@ function renderLists() {
     });
     const avatar = document.createElement("span");
     avatar.className = "mini-avatar";
-    avatar.textContent = handle.slice(0, 1).toUpperCase();
-    const avatarUrl = artistAvatar(handle);
-    if (avatarUrl) { avatar.style.backgroundImage = `url("${avatarUrl}")`; avatar.textContent = ""; }
+    renderAvatar(avatar, handle);
     const artistButton = document.createElement("button");
     artistButton.type = "button";
     artistButton.className = "artist-view-button";
     const displayName = artistName(handle);
+    artistButton.title = `${displayName} · @${handle}`;
     artistButton.innerHTML = `<span>${escapeHtml(displayName)}</span>${displayName === `@${handle}` ? "" : `<small>@${escapeHtml(handle)}</small>`}`;
     artistButton.addEventListener("click", () => {
       state.activeView = "artist";
@@ -155,11 +200,11 @@ function renderLists() {
       persist();
       render();
     });
-    choice.append(checkbox, avatar, artistButton);
+    artistButton.prepend(avatar);
+    choice.append(artistButton, checkbox);
     artistNav.append(choice);
   });
   group.append(artistNav);
-  listNav.append(group);
 
   const favorites = document.createElement("button");
   favorites.className = `list-item${state.activeView === "favorites" ? " active" : ""}`;
@@ -192,7 +237,12 @@ function renderLists() {
     tagButton.type = "button";
     tagButton.className = state.activeView === "tag" && state.activeTag === tag ? "active" : "";
     const count = list.handles.filter((handle) => tagsForArtist(handle).includes(tag)).length;
-    tagButton.textContent = `#${tag} · ${count}`;
+    const label = document.createElement("span");
+    label.textContent = `#${tag}`;
+    const countLabel = document.createElement("span");
+    countLabel.className = "list-count";
+    countLabel.textContent = count;
+    tagButton.append(label, countLabel);
     tagButton.addEventListener("click", () => {
       state.activeView = "tag";
       state.activeTag = tag;
@@ -203,6 +253,7 @@ function renderLists() {
     tagNav.append(tagButton);
   });
   listNav.append(tagNav);
+  listNav.append(group);
 }
 
 function renderFeed() {
@@ -330,11 +381,7 @@ function renderFeed() {
     profileLink.href = `https://www.instagram.com/${post.handle}/`;
     profileLink.setAttribute("aria-label", `Open @${post.handle} on Instagram`);
     const avatar = card.querySelector(".avatar");
-    avatar.textContent = (post.name || post.handle).trim().slice(0, 1).toUpperCase();
-    if (post.avatarUrl) {
-      avatar.style.backgroundImage = `url("${post.avatarUrl}")`;
-      avatar.textContent = "";
-    }
+    renderAvatar(avatar, post.handle, post.name);
     const time = card.querySelector("time");
     time.dateTime = post.date;
     time.textContent = relativeDate(post.date);
@@ -859,7 +906,7 @@ async function addArtist() {
   state.activeView = "all";
   state.activeTag = null;
   state.artistFilter = null;
-  expandedLists.add("all");
+  artistsExpanded = true;
   input.value = "";
   renderArtistChips();
   render();

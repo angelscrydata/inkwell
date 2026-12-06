@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { promisify } from "node:util";
 
@@ -38,11 +38,29 @@ function safeId(value) {
   return String(value || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "-");
 }
 
-async function cacheImage(remoteUrl, id) {
+async function readCachedPosts() {
+  const [posts, files] = await Promise.all([
+    readJsonFile(postsFile, []),
+    readdir(mediaDirectory).catch(() => [])
+  ]);
+  const localFiles = new Set(files.map((file) => `/data/media/${file}`));
+  const avatars = new Map(posts
+    .filter((post) => localFiles.has(post.avatarUrl))
+    .map((post) => [post.handle, post.avatarUrl]));
+  for (const { handle } of posts) {
+    if (!handle || avatars.has(handle)) continue;
+    const base = `/data/media/${safeId(`avatar-${handle}`)}`;
+    const avatar = ["jpg", "png", "webp"].map((ext) => `${base}.${ext}`).find((url) => localFiles.has(url));
+    avatars.set(handle, avatar);
+  }
+  return posts.map((post) => ({ ...post, avatarUrl: avatars.get(post.handle) || post.avatarUrl }));
+}
+
+async function cacheImage(remoteUrl, id, { localOnly = false } = {}) {
   if (!remoteUrl) return null;
   const response = await fetch(remoteUrl);
-  if (!response.ok) return remoteUrl;
-  const contentType = response.headers.get("content-type") || "image/jpeg";
+  const contentType = response.headers.get("content-type") || "";
+  if (!response.ok || (localOnly && !contentType.startsWith("image/"))) return localOnly ? null : remoteUrl;
   const extension = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
   const filename = `${safeId(id)}.${extension}`;
   await mkdir(mediaDirectory, { recursive: true });
@@ -65,7 +83,7 @@ async function normalizeInstagramItems(items, handle) {
     const normalizedHandle = (item.ownerUsername || item.username || handle).toLowerCase();
     const remoteAvatar = item.ownerProfilePicUrl || item.profilePicUrl || item.owner?.profilePicUrl;
     if (remoteAvatar && !cachedAvatars.has(normalizedHandle)) {
-      cachedAvatars.set(normalizedHandle, await cacheImage(remoteAvatar, `avatar-${normalizedHandle}`));
+      cachedAvatars.set(normalizedHandle, await cacheImage(remoteAvatar, `avatar-${normalizedHandle}`, { localOnly: true }).catch(() => null));
     }
     normalized.push({
       id: `ig-${id}`,
@@ -91,11 +109,17 @@ async function normalizeInstagramItems(items, handle) {
   }
 
   postsWriteQueue = postsWriteQueue.then(async () => {
-    const existing = await readJsonFile(postsFile, []);
+    const existing = await readCachedPosts();
+    const localAvatars = new Map(existing
+      .filter((post) => post.avatarUrl?.startsWith("/data/media/"))
+      .map((post) => [post.handle, post.avatarUrl]));
+    for (const [artist, avatar] of cachedAvatars) {
+      if (avatar) localAvatars.set(artist, avatar);
+    }
     const ids = new Set(normalized.map((post) => post.id));
     const merged = [...normalized, ...existing.filter((post) => !ids.has(post.id))];
     merged.forEach((post) => {
-      if (!post.avatarUrl && cachedAvatars.has(post.handle)) post.avatarUrl = cachedAvatars.get(post.handle);
+      if (localAvatars.has(post.handle)) post.avatarUrl = localAvatars.get(post.handle);
     });
     await writeFile(postsFile, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
   });
@@ -149,7 +173,10 @@ async function scrapeInstaloader(handle, { limit = 24, before = "", after = "" }
   try {
     const { stdout } = await execFileAsync(python, args, { cwd: root, env, maxBuffer: 20 * 1024 * 1024, timeout: 180_000 });
     const payload = JSON.parse(stdout);
-    return normalizeInstagramItems(payload.posts, handle);
+    return normalizeInstagramItems(payload.posts.map((post) => ({
+      ...post,
+      ownerProfilePicUrl: post.ownerProfilePicUrl || payload.profile?.profilePicUrl
+    })), handle);
   } catch (error) {
     const detail = `${error.stderr || ""}\n${error.message || ""}`;
     if (/ProfileNotExistsException/.test(detail)) {
@@ -201,7 +228,7 @@ async function getInstagramPosts(handle, force = false) {
   const fresh = entry && Date.now() - new Date(entry.fetchedAt).getTime() < cacheHours * 60 * 60 * 1000;
 
   if (!force && fresh) {
-    const allPosts = await readJsonFile(postsFile, []);
+    const allPosts = await readCachedPosts();
     const ids = new Set(entry.postIds || []);
     const posts = allPosts.filter((post) => ids.has(post.id) && post.imageUrl);
     if (posts.length > 0) return { posts, cached: true, fetchedAt: entry.fetchedAt };
@@ -288,7 +315,7 @@ createServer(async (request, response) => {
   }
 
   if (url.pathname === "/api/posts" && request.method === "GET") {
-    sendJson(response, 200, await readJsonFile(postsFile, []));
+    sendJson(response, 200, await readCachedPosts());
     return;
   }
 

@@ -115,7 +115,7 @@ def main() -> None:
     print(json.dumps({"profile": {
         "username": output[0]["ownerUsername"],
         "fullName": output[0]["ownerFullName"],
-        "profilePicUrl": output[0]["ownerProfilePicUrl"],
+        "profilePicUrl": next((post["ownerProfilePicUrl"] for post in output if post["ownerProfilePicUrl"]), ""),
     }, "posts": output}))
 
 
