@@ -23,9 +23,9 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 - **Find the flash.** Search captions, pick a date range, or turn on **Flash only** to see posts with “flash” in the caption. Set the feed to one to four columns. Click the heart logo to go back to the newest posts.
 - **Refresh at your pace.** **Find new posts** checks in the background. Click **Update feed** when you’re ready, or use **Load more posts** to go further back.
 
-![The Inkwell with Flash only enabled and a filtered collection of tattoo designs](docs/flash.jpg)
+![Moth Room’s artist page in The Inkwell with custom tags and two flash tattoos](docs/artist.jpg)
 
-*The feed and Flash only previews use sample accounts and AI-generated tattoo artwork.*
+*The feed and artist-page previews use sample accounts and AI-generated tattoo artwork.*
 
 ## Run it locally
 
