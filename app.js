@@ -142,7 +142,7 @@ function renderLists() {
   const artistToggle = document.createElement("button");
   artistToggle.type = "button";
   artistToggle.className = "rail-section rail-disclosure";
-  artistToggle.textContent = "Browse artists";
+  artistToggle.textContent = "Browse your artists";
   artistToggle.setAttribute("aria-expanded", String(expanded));
   artistToggle.setAttribute("aria-controls", "artistDirectory");
   artistToggle.addEventListener("click", () => {
