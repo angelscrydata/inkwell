@@ -70,15 +70,3 @@ Apify can fetch recent public posts as an alternative to `gallery-dl`. The Inkwe
 4. Restart `npm start`, then use **Add / edit artists** in the app.
 
 The `.env` file is ignored by Git. Never commit the API token. The default actor is `apify/instagram-scraper`; override `APIFY_ACTOR` in `.env` if needed.
-
-## Edmonton shops to follow
-
-Paste any of these studio accounts into **Add / edit artists**.
-
-```text
-pansypoke.co
-somethingcool_tattoo
-oddtattoostudio
-tattooforest_ed
-tattoosbystrangers
-```
