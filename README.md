@@ -1,30 +1,40 @@
 # The Inkwell
 
-A locally runnable browser tool for scrolling chronological posts from tattoo artists. It includes artist visibility controls, custom artist tags, favourites, search, and a caption-based **Flash only** filter.
+A local, chronological Instagram feed for tattoo artists, shops, and collectives. Build a library of accounts you want to follow and browse their work newest first.
+
+![The Inkwell feed with the artist sidebar open and three columns of tattoo posts](docs/feed.jpg)
+
+## Browse your library
+
+- **Browse your artists** to search by name or handle, sort A–Z or by Recently added, and pin favourites with a star. Use the checkboxes to decide which accounts appear in **All artists**.
+- Open an artist page to browse their posts, add tags such as `edmonton` or `fine line`, and visit their Instagram profile. Click a post’s heart to add it to **Favourites**.
+- Search captions, narrow by date, or turn on **Flash only** to match captions containing “flash.” Choose one to four columns and use the heart logo to return to the latest posts.
+- Use **Find new posts** to check for updates in the background. Keep browsing, then click **Update feed** when you’re ready. **Load more posts** fetches older posts for the current view.
+
+![The Inkwell with Flash only enabled and a filtered collection of tattoo designs](docs/flash.jpg)
+
+Screenshots show the running app with sample accounts and original AI-generated tattoo artwork.
 
 ## Run it
 
-Requires Node.js 20.6 or newer.
+Requires [Node.js 22.9 or newer](https://nodejs.org/api/cli.html#--env-file-if-existsfile). For Instagram fetching, set up the local Python environment once:
 
-On this Mac, double-click **The Inkwell** on the Desktop. The illustrated launcher sets up the local fetcher if needed, starts the server, and opens the feed. To reinstall it, run `scripts/install-macos-launcher.sh`. To connect Instagram, choose **Connect Instagram** in the left rail, then select a browser and browser profile where you are already signed in. The Inkwell reads only that profile's Instagram cookies and never asks for your password or two-factor code.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install gallery-dl browser-cookie3
+```
 
-Or launch it manually:
+Start the app from the project folder:
 
 ```bash
 npm start
 ```
 
-Then open [http://localhost:4173](http://localhost:4173).
-
-The launcher installs the small Python fetcher dependencies on its first run. Artists, custom tags, favourites, and the selected layout are stored at `data/state.json` by the local Node server.
+Open [http://localhost:4173](http://localhost:4173). On macOS, you can also run `./scripts/install-macos-launcher.sh` and double-click **The Inkwell** on your Desktop.
 
 ## Connect real Instagram posts
 
-The default fetcher is the free, local `gallery-dl` tool. It imports an existing Instagram session from a browser profile, fetches public posts, and immediately caches the post data and media locally. Use the browser/profile selectors in the app; no terminal login is required.
-
-```bash
-.venv/bin/python -m pip install gallery-dl browser-cookie3
-```
+Choose **Connect Instagram** in the sidebar, then select a browser profile where you’re already signed in. The default fetcher, `gallery-dl`, uses that profile’s Instagram session to fetch public posts and cache them locally. Enter your Instagram credentials in Instagram itself.
 
 The selected browser and internal profile directory are saved in the ignored `.env` file:
 
@@ -34,7 +44,7 @@ INSTAGRAM_BROWSER=comet
 INSTAGRAM_BROWSER_PROFILE=Default
 ```
 
-You normally do not need to edit these values by hand. Paste any number of handles into **Add / edit artists**; The Inkwell adds them immediately and downloads up to three artists in parallel. Closing the dialog does not interrupt those downloads. **Load more posts** fetches the next older batch for the enabled artists.
+You can paste multiple handles into **Add / edit artists**, one per line. The Inkwell adds the accounts immediately and downloads posts for up to three accounts in parallel, even after you close the dialog.
 
 On startup, artists are checked in the background. Results less than 24 hours old are loaded from the local cache, so reopening the app does not repeatedly hit Instagram. Change the window in `.env` if needed:
 
@@ -42,17 +52,18 @@ On startup, artists are checked in the background. Results less than 24 hours ol
 INSTAGRAM_CACHE_HOURS=24
 ```
 
-Post metadata, images, and fetch timestamps live in `data/posts.json`, `data/media/`, and `data/cache.json`. These paths are ignored by Git: the cache stays on this Mac and is never committed.
+The local server stores your library, tags, stars, favourites, and layout in `data/state.json`. Cached post metadata, images, and fetch timestamps live in `data/posts.json`, `data/media/`, and `data/cache.json`. Git ignores the cache.
 
 ### Optional Apify fallback
 
-This project supports Apify's maintained public Instagram scraper. It reads public accounts without Instagram login and caches the returned post metadata in `data/posts.json` and images in `data/media/`.
+Apify can fetch recent public posts as an alternative to `gallery-dl`. The Inkwell still expects a connected browser session, and **Load more posts** uses the local fetcher.
 
 1. Create an [Apify account](https://console.apify.com/).
 2. Open [Apify Settings → Integrations](https://console.apify.com/settings/integrations) and copy your personal API token.
-3. Copy `.env.example` to `.env` and add the token:
+3. After connecting Instagram in the app, add the following values to `.env` in the project folder:
 
    ```text
+   INSTAGRAM_SOURCE=apify
    APIFY_TOKEN=your_token_here
    ```
 
@@ -60,6 +71,14 @@ This project supports Apify's maintained public Instagram scraper. It reads publ
 
 The `.env` file is ignored by Git. Never commit the API token. The default actor is `apify/instagram-scraper`; override `APIFY_ACTOR` in `.env` if needed.
 
-## Instagram data
+## Edmonton shops to follow
 
-The repository starts empty. It contains no fabricated accounts or posts. Adding a public Instagram handle fetches real posts and caches them locally.
+Paste any of these studio accounts into **Add / edit artists**.
+
+```text
+pansypoke.co
+somethingcool_tattoo
+oddtattoostudio
+tattooforest_ed
+tattoosbystrangers
+```
