@@ -21,7 +21,7 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 - **Build your library.** Search artists by name or handle, sort A–Z or by Recently added, and star the accounts you want at the top. Checkboxes control which accounts appear in **All artists**.
 - **Save what catches your eye.** Heart a post to save it in **Favourites**. Add tags like `blackwork` or `fine line` from any artist’s page, or click their name to open their Instagram profile.
 - **Find the flash.** Search captions, pick a date range, or turn on **Flash only** to see posts with “flash” in the caption. Set the feed to one to four columns. Click the heart logo to go back to the newest posts.
-- **Go further back.** **Load more posts** fetches older posts for the current view.
+- **Go further back.** Use the page picker above the posts or add `?page=9` to the app URL to jump ahead. **Load more posts** fetches older posts for the current view.
 
 ![Moth Room’s artist page in inkwell with custom tags and two flash tattoos](docs/artist.jpg)
 
@@ -31,7 +31,7 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 
 A refresh can take a couple of minutes, especially with a bigger library. The app checks up to three Instagram accounts at a time to keep requests manageable, then downloads images it doesn’t already have. The progress bar shows how many accounts it’s checked.
 
-Open inkwell, click **Find new posts**, and leave the tab open while you do something else. The feed updates automatically when the check finishes, and the bar tells you how many new posts loaded. You can keep browsing your cached posts while it checks.
+Open inkwell, click **Find new posts**, and leave the tab open while you do something else. The feed updates automatically when the check finishes. The bar shows how many new posts loaded and, if the counts differ, how many are on the page you’re viewing. You can keep browsing your cached posts while it checks.
 
 ## Run it locally
 

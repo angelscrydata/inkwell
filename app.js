@@ -15,6 +15,7 @@ const queuedArtists = new Set();
 let activeArtistDownloads = 0;
 const maxConcurrentArtistDownloads = 3;
 let refreshRun = null;
+let lastRefresh = null;
 const pendingPosts = new Map();
 let loadingOlderPosts = false;
 
@@ -38,6 +39,8 @@ async function loadState() {
   state.artistSort = state.artistSort === "recent" ? "recent" : "alphabetical";
   artistsExpanded = state.activeView === "artist" || Boolean(state.artistFilter);
   state.activeView ||= state.artistFilter ? "artist" : "all";
+  const urlPage = readPageFromUrl();
+  if (urlPage !== null) setCurrentPage(urlPage);
   state.activeTag ||= null;
   state.blackAndWhite ??= false;
   state.sidebarWidth ||= 0;
@@ -121,6 +124,18 @@ function currentViewKey() {
 function currentPage() { return Math.max(1, Number(state.pages[currentViewKey()]) || 1); }
 function setCurrentPage(page) { state.pages[currentViewKey()] = Math.max(1, Number(page) || 1); }
 function resetCurrentPage() { setCurrentPage(1); }
+function readPageFromUrl() {
+  const value = new URL(window.location.href).searchParams.get("page");
+  if (value === null) return null;
+  const page = Number(value);
+  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(page) ? page : 1;
+}
+function writePageToUrl(page, method = "replaceState") {
+  const url = new URL(window.location.href);
+  if (page === 1) url.searchParams.delete("page");
+  else url.searchParams.set("page", String(page));
+  if (url.href !== window.location.href) window.history[method](window.history.state, "", url);
+}
 function effectiveColumnCount() {
   if (window.innerWidth <= 520) return 1;
   if (window.innerWidth <= 850) return Math.min(2, state.columns);
@@ -344,7 +359,9 @@ function renderFeed() {
   const totalPages = Math.max(1, Math.ceil(visible.length / postsPerPage));
   const page = Math.min(currentPage(), totalPages);
   if (page !== currentPage()) setCurrentPage(page);
+  writePageToUrl(page);
   const pagePosts = visible.slice((page - 1) * postsPerPage, page * postsPerPage);
+  updateRefreshResult(pagePosts);
 
   const title = selectedArtist
     ? artistName(selectedArtist)
@@ -484,6 +501,14 @@ function renderFeed() {
 
   const pagination = $("#pagination");
   pagination.hidden = visible.length <= postsPerPage;
+  const jump = $("#pageJump");
+  jump.hidden = pagination.hidden;
+  const picker = $("#pagePicker");
+  if (!jump.hidden && picker.options.length !== totalPages) {
+    picker.replaceChildren(...Array.from({ length: totalPages }, (_, index) => new Option(String(index + 1))));
+  }
+  picker.value = String(page);
+  $("#pageTotal").textContent = totalPages;
   $("#pageStatus").textContent = `Page ${page} of ${totalPages}`;
   $("#previousPageButton").disabled = page <= 1;
   $("#nextPageButton").disabled = page >= totalPages;
@@ -574,8 +599,9 @@ document.querySelectorAll(".width-control button[data-columns]").forEach((button
   });
 });
 
-function goToPage(page) {
+function goToPage(page, fromHistory = false) {
   setCurrentPage(page);
+  if (!fromHistory) writePageToUrl(currentPage(), "pushState");
   renderFeed();
   persist();
   jumpToFeed();
@@ -589,6 +615,8 @@ function jumpToFeed(selector = ".feed-body") {
 
 $("#previousPageButton").addEventListener("click", () => goToPage(currentPage() - 1));
 $("#nextPageButton").addEventListener("click", () => goToPage(currentPage() + 1));
+$("#pagePicker").addEventListener("change", (event) => goToPage(Number(event.target.value)));
+window.addEventListener("popstate", () => goToPage(readPageFromUrl() ?? 1, true));
 
 $(".brand").addEventListener("click", (event) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -953,19 +981,31 @@ function finishRefresh() {
   const handles = new Set(activeList().handles);
   const incoming = [...pendingPosts.values()].filter((post) => handles.has(post.handle) && !existingIds.has(post.id));
   pendingPosts.clear();
+  lastRefresh = { failures, total, ids: new Set(incoming.map((post) => post.id)) };
+  $("#refreshProgress").hidden = true;
+  $("#refreshBanner").hidden = !(manual || incoming.length || failures);
+  $("#dismissRefresh").hidden = false;
   if (incoming.length) {
     mergePosts(incoming);
     render();
+  } else {
+    updateRefreshResult([]);
   }
-  const count = incoming.length;
+}
+
+function updateRefreshResult(pagePosts) {
+  if (!lastRefresh) return;
+  const { failures, total, ids } = lastRefresh;
+  const count = ids.size;
+  const onPage = pagePosts.filter((post) => ids.has(post.id)).length;
   const result = `${count} new post${count === 1 ? "" : "s"} loaded`;
+  const pageNote = onPage < count ? ` · ${onPage} on this page` : "";
+  const failureNote = failures ? ` · ${failures} artist${failures === 1 ? "" : "s"} couldn’t be checked` : "";
   const message = failures === total
     ? "Couldn’t check Instagram. Check your connection and try again."
-    : `${result}${failures ? ` · ${failures} artist${failures === 1 ? "" : "s"} couldn’t be checked` : ""}`;
-  $("#refreshProgress").hidden = true;
-  $("#refreshMessage").textContent = message;
-  $("#refreshBanner").hidden = !(manual || count || failures);
-  $("#dismissRefresh").hidden = false;
+    : `${result}${pageNote}${failureNote}`;
+  const status = $("#refreshMessage");
+  if (status.textContent !== message) status.textContent = message;
 }
 
 function runArtistDownloads() {
@@ -1004,12 +1044,14 @@ function startRefresh(manual) {
     return;
   }
   $("#refreshArtistsStatus").textContent = "";
+  lastRefresh = null;
   refreshRun = { total: handles.length, completed: 0, failures: 0, manual };
   handles.forEach((handle) => enqueueArtistDownload(handle, true, manual, true));
 }
 
 $("#refreshArtistsButton").addEventListener("click", () => startRefresh(true));
 $("#dismissRefresh").addEventListener("click", () => {
+  lastRefresh = null;
   $("#refreshBanner").hidden = true;
   $(".feed-body").focus({ preventScroll: true });
 });

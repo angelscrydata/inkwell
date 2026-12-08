@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e9e5dc" />
     <title>inkwell</title>
-    <link rel="stylesheet" href="styles.css?v=9" />
+    <link rel="stylesheet" href="styles.css?v=10" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -102,7 +102,12 @@
           <button id="dismissRefresh" type="button" aria-label="Dismiss refresh status" hidden>×</button>
         </div>
         <div class="feed-body" tabindex="-1">
-          <div class="date-rule"><span id="feedDate">LATEST FIRST</span></div>
+          <div class="date-rule">
+            <span id="feedDate">LATEST FIRST</span>
+            <label id="pageJump" class="page-jump" hidden>
+              Page <select id="pagePicker" aria-label="Go to page"></select> of <span id="pageTotal"></span>
+            </label>
+          </div>
           <div id="feed" class="feed-grid" aria-live="polite"></div>
           <div id="emptyState" class="empty-state" hidden>
             <h2>No artists yet</h2>
@@ -195,6 +200,6 @@
         </div>
       </article>
     </template>
-    <script src="app.js?v=11" type="module"></script>
+    <script src="app.js?v=13" type="module"></script>
   </body>
 </html>

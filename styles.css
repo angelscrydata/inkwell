@@ -162,7 +162,10 @@ h1 .artist-profile-link:hover { text-decoration-line: underline; }
 .date-filter input { width: 100%; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--control-paper); padding: 6px; font-size: 11px; }
 .date-filter button { grid-column: 1 / -1; border: 0; border-bottom: 1px solid var(--ink); background: transparent; padding: 5px 0; cursor: pointer; text-align: left; font-size: 11px; }
 .date-rule { display: flex; align-items: center; gap: 14px; font-size: 11px; font-weight: 800; letter-spacing: .13em; margin-bottom: 18px; }
-.date-rule::after { content: ""; height: 1px; background: var(--ink); flex: 1; }
+.date-rule::after { content: ""; height: 1px; background: var(--ink); flex: 1; order: 1; }
+.page-jump { display: flex; align-items: center; gap: 6px; order: 2; flex-shrink: 0; letter-spacing: normal; font-weight: 400; }
+.page-jump[hidden] { display: none; }
+.page-jump select { min-height: 28px; padding: 2px 4px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--control-paper); color: var(--ink); cursor: pointer; }
 .feed-grid { display: grid; grid-template-columns: repeat(var(--render-columns, 3), minmax(0, 1fr)); gap: 18px; align-items: start; }
 .feed-grid[data-columns="1"] { max-width: 720px; }
 .masonry-column { display: flex; min-width: 0; flex-direction: column; gap: 36px; }
