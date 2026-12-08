@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Friendly local launcher for Tattoo Inspo Feed."""
+"""Local launcher for inkwell."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def server_is_ready() -> bool:
 
 def launch_server() -> None:
     if server_is_ready():
-        print("Tattoo Inspo Feed is already running.")
+        print("inkwell is already running.")
         return
     # Finder doesn't inherit the terminal's Homebrew PATH.
     node_path = os.pathsep.join((
@@ -38,7 +38,7 @@ def launch_server() -> None:
     ))
     node = shutil.which("node", path=node_path)
     if not node:
-        raise SystemExit("Node.js was not found. Install Node.js, then open The Inkwell again.")
+        raise SystemExit("Node.js was not found. Install Node.js, then open inkwell again.")
 
     with LOG_PATH.open("a") as log:
         subprocess.Popen(
@@ -49,7 +49,7 @@ def launch_server() -> None:
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-    print("Starting Tattoo Inspo Feed", end="", flush=True)
+    print("Starting inkwell", end="", flush=True)
     for _ in range(40):
         if server_is_ready():
             print(" done.")

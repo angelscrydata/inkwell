@@ -36,7 +36,7 @@ def update_env(username: str) -> None:
 
 
 def main() -> None:
-    print("INSTAGRAM CONNECTION — TATTOO INSPO FEED")
+    print("Instagram connection · inkwell")
     print("==========================================")
     print("This is Instaloader's local login. Your password and two-factor code")
     print("are sent directly to Instagram and are not stored in this project.\n")
@@ -50,7 +50,7 @@ def main() -> None:
     result = subprocess.run([str(ROOT / ".venv/bin/instaloader"), f"--login={username}"], cwd=ROOT)
     if result.returncode == 0:
         update_env(username)
-        print(f"\nConnected as @{username}. You can return to Tattoo Inspo Feed.")
+        print(f"\nConnected as @{username}. You can return to inkwell.")
     else:
         print("\nLogin was not completed. Nothing was saved; you can try again from the app.")
     input("Press Return to close this window…")

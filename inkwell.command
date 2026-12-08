@@ -2,12 +2,12 @@
 
 set -u
 
-PROJECT_DIR="/Users/sdavis1/Documents/angelscrydata/tattoo-inspo-feed"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR" || exit 1
 
 clear
-echo "TATTOO INSPO FEED"
-echo "-----------------"
+echo "inkwell"
+echo "-------"
 echo
 
 if [[ ! -x ".venv/bin/python" ]]; then

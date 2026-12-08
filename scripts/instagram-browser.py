@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List and validate browser profiles available to The Inkwell."""
+"""List and validate browser profiles available to inkwell."""
 
 from __future__ import annotations
 

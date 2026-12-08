@@ -2,12 +2,12 @@
 
 set -u
 
-PROJECT_DIR="/Users/sdavis1/Documents/angelscrydata/tattoo-inspo-feed"
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_DIR" || exit 1
 clear
 
 if [[ ! -x ".venv/bin/instaloader" ]]; then
-  echo "Instaloader is not installed yet. Run Tattoo Inspo Feed once, then try again."
+  echo "This login helper requires Instaloader. To use your browser session, choose Connect Instagram in inkwell."
   read -r "?Press Return to close this window…"
   exit 1
 fi

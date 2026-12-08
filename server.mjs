@@ -441,4 +441,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found");
   }
-}).listen(port, "127.0.0.1", () => console.log(`Tattoo feed running at http://localhost:${port}`));
+}).listen(port, "127.0.0.1", () => console.log(`inkwell running at http://localhost:${port}`));

@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDisplayName</key>
-  <string>The Inkwell</string>
+  <string>inkwell</string>
   <key>CFBundleExecutable</key>
-  <string>The Inkwell</string>
+  <string>inkwell</string>
   <key>CFBundleIdentifier</key>
   <string>local.angelscrydata.the-inkwell</string>
   <key>CFBundleIconFile</key>
@@ -13,7 +13,7 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>The Inkwell</string>
+  <string>inkwell</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

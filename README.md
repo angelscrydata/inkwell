@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/heart-eye-logo.png" width="88" alt="">
+  <img src="docs/heart-stamp.jpg" width="88" alt="">
 </p>
 
-<h1 align="center">The Inkwell</h1>
+<h1 align="center">inkwell</h1>
 
 <p align="center"><em>a non-instagram instagram tattoo feed</em></p>
 
@@ -14,7 +14,7 @@
 
 A little tattoo scrapbook that runs on your computer. Follow artists, shops, and collectives, then flip through their work newest first.
 
-![The Inkwell’s three-column feed with the artist sidebar open](docs/feed.jpg)
+![inkwell’s three-column feed with the artist sidebar open](docs/feed.jpg)
 
 ## Browse the feed
 
@@ -23,7 +23,7 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 - **Find the flash.** Search captions, pick a date range, or turn on **Flash only** to see posts with “flash” in the caption. Set the feed to one to four columns. Click the heart logo to go back to the newest posts.
 - **Refresh at your pace.** **Find new posts** checks in the background. Click **Update feed** when you’re ready, or use **Load more posts** to go further back.
 
-![Moth Room’s artist page in The Inkwell with custom tags and two flash tattoos](docs/artist.jpg)
+![Moth Room’s artist page in inkwell with custom tags and two flash tattoos](docs/artist.jpg)
 
 *The feed and artist-page previews use sample accounts and AI-generated tattoo artwork.*
 
@@ -42,7 +42,7 @@ Start the app from the same folder.
 npm start
 ```
 
-Open [http://localhost:4173](http://localhost:4173). On macOS, you can also run `./scripts/install-macos-launcher.sh` and double-click **The Inkwell** on your Desktop.
+Open [http://localhost:4173](http://localhost:4173). On macOS, you can also run `./scripts/install-macos-launcher.sh` and double-click **inkwell** on your Desktop.
 
 ## Connect Instagram
 
@@ -68,7 +68,7 @@ On startup, the app checks artists in the background and reuses results fetched 
 <details>
 <summary>Optional Apify setup</summary>
 
-Apify can fetch recent public posts as an alternative to `gallery-dl`. The Inkwell still expects a connected browser session, and **Load more posts** uses the local fetcher.
+Apify can fetch recent public posts as an alternative to `gallery-dl`. inkwell still expects a connected browser session, and **Load more posts** uses the local fetcher.
 
 1. Create an [Apify account](https://console.apify.com/).
 2. Open [Apify Settings → Integrations](https://console.apify.com/settings/integrations) and copy your personal API token.
