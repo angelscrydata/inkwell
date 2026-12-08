@@ -1,22 +1,18 @@
-<p align="center">
-  <img src="docs/heart-stamp.jpg" width="88" alt="">
-</p>
-
-<h1 align="center">inkwell</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/heart-dark.svg">
+    <img src="assets/heart-eye-logo.png" width="48" align="middle" alt="">
+  </picture>
+  inkwell
+</h1>
 
 <p align="center"><em>a non-instagram instagram tattoo feed</em></p>
-
-<p align="center">
-  <a href="#browse-the-feed">Browse the feed</a> &nbsp;✦&nbsp;
-  <a href="#run-it-locally">Run it locally</a> &nbsp;✦&nbsp;
-  <a href="#connect-instagram">Connect Instagram</a>
-</p>
-
-A little tattoo scrapbook that runs on your computer. Follow artists, shops, and collectives, then flip through their work newest first.
 
 ![inkwell’s three-column feed with the artist sidebar open](docs/feed.jpg)
 
 ## Browse the feed
+
+A little tattoo scrapbook that runs on your computer. Follow artists, shops, and collectives, then flip through their work newest first.
 
 - **Build your library.** Search artists by name or handle, sort A–Z or by Recently added, and star the accounts you want at the top. **Untagged only** shows accounts you haven’t tagged yet. Checkboxes control which accounts appear in **All artists**.
 - **Save what catches your eye.** Heart a post to save it in **Favourites**. Add tags like `blackwork` or `fine line` from any artist’s page, or click their name to open their Instagram profile.
