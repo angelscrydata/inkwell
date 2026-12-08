@@ -10,6 +10,7 @@ const feed = $("#feed");
 let artistsExpanded = false;
 let artistSearch = "";
 let starredOnly = false;
+let untaggedOnly = false;
 const artistDownloadQueue = [];
 const queuedArtists = new Set();
 let activeArtistDownloads = 0;
@@ -183,12 +184,22 @@ function renderLists() {
   tools.className = "artist-subnav-tools";
   const stars = document.createElement("button");
   stars.type = "button";
-  stars.className = "starred-filter";
+  stars.className = "artist-directory-filter starred-filter";
   stars.textContent = "Starred only";
   stars.setAttribute("aria-pressed", String(starredOnly));
   stars.addEventListener("click", () => {
     starredOnly = !starredOnly;
     stars.setAttribute("aria-pressed", String(starredOnly));
+    filterArtists();
+  });
+  const untagged = document.createElement("button");
+  untagged.type = "button";
+  untagged.className = "artist-directory-filter";
+  untagged.textContent = "Untagged only";
+  untagged.setAttribute("aria-pressed", String(untaggedOnly));
+  untagged.addEventListener("click", () => {
+    untaggedOnly = !untaggedOnly;
+    untagged.setAttribute("aria-pressed", String(untaggedOnly));
     filterArtists();
   });
   const allVisible = list.handles.every((handle) => !state.hiddenArtists.includes(handle));
@@ -213,7 +224,7 @@ function renderLists() {
     renderLists();
     listNav.querySelector("select").focus({ preventScroll: true });
   });
-  tools.append(sort, stars, toggleAll);
+  tools.append(sort, stars, untagged, toggleAll);
   artistNav.append(tools);
 
   // The library stores handles in the order they were added.
@@ -278,12 +289,17 @@ function renderLists() {
     let visible = 0;
     for (const { choice, handle, displayName } of rows) {
       const matches = (!starredOnly || starred.has(handle))
+        && (!untaggedOnly || tagsForArtist(handle).length === 0)
         && (handle.includes(query) || displayName.toLowerCase().includes(query));
       choice.hidden = !matches;
       if (matches) visible += 1;
     }
     noMatches.hidden = visible > 0;
-    noMatches.textContent = !list.handles.length ? "No artists yet." : starredOnly && !query ? "No starred artists yet." : "No artists match your search.";
+    if (!list.handles.length) noMatches.textContent = "No artists yet.";
+    else if (query) noMatches.textContent = "No artists match your search.";
+    else if (starredOnly && untaggedOnly) noMatches.textContent = "No starred artists without tags.";
+    else if (untaggedOnly) noMatches.textContent = "All artists have tags.";
+    else if (starredOnly) noMatches.textContent = "No starred artists yet.";
   }
   search.addEventListener("input", () => {
     artistSearch = search.value;

@@ -18,7 +18,7 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 
 ## Browse the feed
 
-- **Build your library.** Search artists by name or handle, sort A–Z or by Recently added, and star the accounts you want at the top. Checkboxes control which accounts appear in **All artists**.
+- **Build your library.** Search artists by name or handle, sort A–Z or by Recently added, and star the accounts you want at the top. **Untagged only** shows accounts you haven’t tagged yet. Checkboxes control which accounts appear in **All artists**.
 - **Save what catches your eye.** Heart a post to save it in **Favourites**. Add tags like `blackwork` or `fine line` from any artist’s page, or click their name to open their Instagram profile.
 - **Find the flash.** Search captions, pick a date range, or turn on **Flash only** to see posts with “flash” in the caption. Set the feed to one to four columns. Click the heart logo to go back to the newest posts.
 - **Go further back.** Use the page picker above the posts or add `?page=9` to the app URL to jump ahead. **Load more posts** fetches older posts for the current view.
