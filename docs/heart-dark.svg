@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="144" height="131" viewBox="0 0 144 131">
   <defs>
     <filter id="white-ink" x="0" y="0" width="100%" height="100%">
-      <feFlood flood-color="#f6f2ec"/>
+      <feFlood flood-color="#fff"/>
       <feComposite in2="SourceAlpha" operator="in"/>
     </filter>
   </defs>
