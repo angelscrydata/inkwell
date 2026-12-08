@@ -109,7 +109,6 @@ main { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr)
 .refresh-banner[hidden], .refresh-banner [hidden] { display: none; }
 .refresh-banner > div { flex: 1; min-width: min(100%, 180px); }
 .refresh-banner progress { display: block; width: 100%; height: 6px; margin-top: 6px; accent-color: var(--accent); }
-.refresh-banner button { padding: 5px 9px; border: 1px solid var(--ink); background: var(--accent); font-weight: 700; cursor: pointer; }
 .feed-body:has(.feed-grid[data-columns="1"]) { max-width: 720px; }
 .feed-resize-handle { position: absolute; z-index: 7; top: 0; right: -14px; bottom: 0; width: 14px; cursor: col-resize; touch-action: none; }
 .feed-resize-handle::before { content: ""; position: sticky; display: block; top: calc(50vh - 30px); margin-left: 7px; width: 2px; height: 60px; border-radius: 2px; background: var(--ink); opacity: .24; transition: width .15s, background-color .15s, opacity .15s; }

@@ -31,7 +31,7 @@ A little tattoo scrapbook that runs on your computer. Follow artists, shops, and
 
 A refresh can take a couple of minutes, especially with a bigger library. The app checks up to three Instagram accounts at a time to keep requests manageable, then downloads images it doesn’t already have. The progress bar shows how many accounts it’s checked.
 
-Open inkwell, click **Find new posts**, and leave the tab open while you do something else. When new posts are ready, click **Update feed** and poke through what’s new. You can keep browsing your cached posts while it checks.
+Open inkwell, click **Find new posts**, and leave the tab open while you do something else. The feed updates automatically when the check finishes, and the bar tells you how many new posts loaded. You can keep browsing your cached posts while it checks.
 
 ## Run it locally
 

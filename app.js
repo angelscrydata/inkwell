@@ -899,7 +899,6 @@ function updateDownloadStatus() {
     progress.hidden = false;
     $("#refreshMessage").textContent = `Checking artists · ${refreshRun.completed} of ${refreshRun.total}`;
     $("#refreshBanner").hidden = false;
-    $("#showNewPosts").hidden = true;
     $("#dismissRefresh").hidden = true;
   } else if (queuedArtists.size) {
     setArtistStatus(`Downloading posts for ${queuedArtists.size} artist${queuedArtists.size === 1 ? "" : "s"}…`);
@@ -950,20 +949,23 @@ async function fetchAndCacheArtist(handle, quiet, force, refresh) {
 function finishRefresh() {
   const { failures, total, manual } = refreshRun;
   refreshRun = null;
-  if (!posts.length && pendingPosts.size) {
-    mergePosts([...pendingPosts.values()]);
-    pendingPosts.clear();
+  const existingIds = new Set(posts.map((post) => post.id));
+  const handles = new Set(activeList().handles);
+  const incoming = [...pendingPosts.values()].filter((post) => handles.has(post.handle) && !existingIds.has(post.id));
+  pendingPosts.clear();
+  if (incoming.length) {
+    mergePosts(incoming);
     render();
   }
-  const count = pendingPosts.size;
-  const message = failures === total ? "Couldn’t check Instagram. Check your connection and try again."
-    : `${count ? `${count} new post${count === 1 ? "" : "s"} ready` : failures ? "No new posts from artists checked" : "You’re up to date"}${failures ? ` · ${failures} artist${failures === 1 ? "" : "s"} couldn’t be checked` : ""}`;
+  const count = incoming.length;
+  const result = `${count} new post${count === 1 ? "" : "s"} loaded`;
+  const message = failures === total
+    ? "Couldn’t check Instagram. Check your connection and try again."
+    : `${result}${failures ? ` · ${failures} artist${failures === 1 ? "" : "s"} couldn’t be checked` : ""}`;
   $("#refreshProgress").hidden = true;
   $("#refreshMessage").textContent = message;
   $("#refreshBanner").hidden = !(manual || count || failures);
-  $("#showNewPosts").hidden = !count;
-  $("#dismissRefresh").hidden = Boolean(count);
-  $("#showNewPosts").textContent = "Update feed";
+  $("#dismissRefresh").hidden = false;
 }
 
 function runArtistDownloads() {
@@ -1011,16 +1013,6 @@ $("#dismissRefresh").addEventListener("click", () => {
   $("#refreshBanner").hidden = true;
   $(".feed-body").focus({ preventScroll: true });
 });
-$("#showNewPosts").addEventListener("click", () => {
-  mergePosts([...pendingPosts.values()]);
-  pendingPosts.clear();
-  $("#refreshBanner").hidden = true;
-  resetCurrentPage();
-  render();
-  persist();
-  jumpToFeed();
-});
-
 async function addArtist() {
   const input = $("#manageForm textarea[name=handle]");
   const handles = [...new Set(input.value.split(/[\s,]+/).map(cleanHandle).filter(Boolean))];
