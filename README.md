@@ -57,7 +57,9 @@ The launcher can also live in **Applications**. Running the installer again upda
 
 ## Connect Instagram
 
-Choose **Connect Instagram** in the sidebar and select a browser profile where you’re already signed in. The local fetcher, `gallery-dl`, uses that session to fetch public posts. Enter your Instagram credentials in Instagram itself.
+Choose **Connect Instagram** in the sidebar and select a browser profile where you’re already signed in. Enter your password and two-factor code in Instagram itself.
+
+Inkwell reads Instagram session cookies from the selected browser profile and passes them to the local fetcher, `gallery-dl`, in a temporary file. It deletes that file after each fetch during normal operation. These cookies carry your signed-in session, so use a copy of inkwell and dependencies you trust. Automated fetching can trigger Instagram rate limits or account restrictions. See [Meta’s policy on automated collection](https://about.fb.com/news/2021/04/how-we-combat-scraping/).
 
 Paste handles into **Add / edit artists**, one per line. Accounts appear in your library straight away, and posts download for up to three accounts at a time, even after you close the dialog.
 
@@ -65,7 +67,7 @@ Paste handles into **Add / edit artists**, one per line. Accounts appear in your
 
 Your library, tags, stars, favourites, and layout live in `data/state.json`. Post metadata, media, and fetch timestamps go into `data/posts.json`, `data/media/`, and `data/cache.json`. Git ignores the cache.
 
-The app saves the selected browser and profile in the ignored `.env` file. The local web server keeps that file private and only serves the app’s assets and cached images as static files. A typical configuration looks like this.
+The app saves the selected browser and profile in the ignored `.env` file. The server listens on `127.0.0.1`. It keeps `.env` private and checks that changes and fetch requests come from the app’s own browser origin. A typical configuration looks like this.
 
 ```text
 INSTAGRAM_SOURCE=gallery-dl

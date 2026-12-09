@@ -35,8 +35,23 @@ let postsWriteQueue = Promise.resolve();
 let cacheWriteQueue = Promise.resolve();
 
 function sendJson(response, status, value) {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "cross-origin-resource-policy": "same-origin",
+    "x-content-type-options": "nosniff",
+  });
   response.end(JSON.stringify(value));
+}
+
+function allowsApiRequest(request, origin) {
+  const { origin: requestOrigin, "sec-fetch-site": fetchSite } = request.headers;
+  if (requestOrigin !== undefined && requestOrigin !== origin) return false;
+  if (fetchSite !== undefined && fetchSite !== "same-origin" && fetchSite !== "none") return false;
+  if (request.method === "GET" || request.method === "HEAD") return true;
+
+  // Cross-origin browser requests need a preflight to send this header.
+  return requestOrigin === origin && request.headers["x-inkwell-request"] === "1";
 }
 
 async function readRequestBody(request) {
@@ -342,7 +357,20 @@ async function updateLocalEnv(updates) {
 }
 
 createServer(async (request, response) => {
-  const url = new URL(request.url, `http://${request.headers.host}`);
+  response.setHeader("x-frame-options", "DENY");
+  const host = request.headers.host?.toLowerCase();
+  const localPort = request.socket.localPort;
+  const localHosts = [`localhost:${localPort}`, `127.0.0.1:${localPort}`];
+  if (localPort === 80) localHosts.push("localhost", "127.0.0.1");
+  if (!localHosts.includes(host) || !request.url?.startsWith("/")) {
+    response.writeHead(400).end("Invalid local address");
+    return;
+  }
+  const url = new URL(`http://${host}${request.url}`);
+  if (url.pathname.startsWith("/api/") && !allowsApiRequest(request, url.origin)) {
+    sendJson(response, 403, { error: "Open inkwell at its local address and reload the page." });
+    return;
+  }
 
   if (url.pathname === "/api/state") {
     try {

@@ -20,6 +20,14 @@ let lastRefresh = null;
 const pendingPosts = new Map();
 let loadingOlderPosts = false;
 
+function postJson(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-inkwell-request": "1" },
+    body
+  });
+}
+
 async function loadState() {
   const [stateResponse, postsResponse] = await Promise.all([
     fetch("/api/state", { cache: "no-store" }),
@@ -61,11 +69,7 @@ async function loadState() {
 function persist() {
   const snapshot = JSON.stringify(state);
   persistQueue = persistQueue.catch(() => {}).then(async () => {
-    const response = await fetch("/api/state", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: snapshot
-    });
+    const response = await postJson("/api/state", snapshot);
     if (!response.ok) throw new Error("Could not save data/state.json");
   });
   return persistQueue;
@@ -773,11 +777,7 @@ async function loadMorePosts() {
   button.textContent = "Loading…";
   status.textContent = `Fetching older posts for ${handles.length} artist${handles.length === 1 ? "" : "s"}…`;
   try {
-    const response = await fetch("/api/instagram/load-more", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handles, beforeByHandle, after, limit: 12 })
-    });
+    const response = await postJson("/api/instagram/load-more", JSON.stringify({ handles, beforeByHandle, after, limit: 12 }));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not load more posts");
     mergePosts(result.posts);
@@ -865,11 +865,10 @@ $("#connectInstagramButton").addEventListener("click", async () => {
   button.disabled = true;
   $("#connectionActivity").textContent = "Checking the selected browser profile…";
   try {
-    const response = await fetch("/api/instagram/browser", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ browser: $("#instagramBrowser").value, profile: $("#instagramBrowserProfile").value })
-    });
+    const response = await postJson("/api/instagram/browser", JSON.stringify({
+      browser: $("#instagramBrowser").value,
+      profile: $("#instagramBrowserProfile").value
+    }));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not use that browser profile");
     await refreshConnectionStatus();
@@ -951,11 +950,7 @@ function updateDownloadStatus() {
 
 async function fetchAndCacheArtist(handle, quiet, force, refresh) {
   try {
-    const response = await fetch("/api/instagram", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle, force })
-    });
+    const response = await postJson("/api/instagram", JSON.stringify({ handle, force }));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not fetch Instagram posts");
     if (refresh) {
