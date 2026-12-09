@@ -1,17 +1,36 @@
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { mkdir, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const root = new URL("./", import.meta.url).pathname;
+const root = await realpath(fileURLToPath(new URL("./", import.meta.url)));
 const port = Number(process.env.PORT || 4173);
 const stateFile = join(root, "data", "state.json");
 const postsFile = join(root, "data", "posts.json");
 const cacheFile = join(root, "data", "cache.json");
 const mediaDirectory = join(root, "data", "media");
 const execFileAsync = promisify(execFile);
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+const staticFiles = new Set([
+  "/index.html",
+  "/app.js",
+  "/styles.css",
+  "/assets/heart-eye-logo.png",
+  "/assets/inkwell-icon.png",
+  "/assets/fonts/pirata-one-400.ttf",
+]);
+const mediaPath = /^\/data\/media\/[\w-][\w.-]*\.(?:jpe?g|png|webp)$/i;
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".ttf": "font/ttf",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
 let postsWriteQueue = Promise.resolve();
 let cacheWriteQueue = Promise.resolve();
 
@@ -428,16 +447,29 @@ createServer(async (request, response) => {
     return;
   }
 
-  const requested = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-  const file = normalize(join(root, requested));
-  if (!file.startsWith(root)) {
-    response.writeHead(403).end("Forbidden");
+  const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
+  if (!staticFiles.has(pathname) && !mediaPath.test(pathname)) {
+    response.writeHead(404).end("Not found");
+    return;
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.writeHead(405, { allow: "GET, HEAD" }).end("Method not allowed");
     return;
   }
   try {
+    const file = join(root, pathname.slice(1));
+    if (await realpath(file) !== file) {
+      response.writeHead(404).end("Not found");
+      return;
+    }
     const body = await readFile(file);
-    response.writeHead(200, { "content-type": types[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
-    response.end(body);
+    response.writeHead(200, {
+      "content-type": types[extname(file).toLowerCase()],
+      "content-length": body.length,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    response.end(request.method === "HEAD" ? undefined : body);
   } catch {
     response.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found");
   }

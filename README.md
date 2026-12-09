@@ -65,7 +65,7 @@ Paste handles into **Add / edit artists**, one per line. Accounts appear in your
 
 Your library, tags, stars, favourites, and layout live in `data/state.json`. Post metadata, media, and fetch timestamps go into `data/posts.json`, `data/media/`, and `data/cache.json`. Git ignores the cache.
 
-The app saves the selected browser and profile in the ignored `.env` file. A typical configuration looks like this.
+The app saves the selected browser and profile in the ignored `.env` file. The local web server keeps that file private and only serves the app’s assets and cached images as static files. A typical configuration looks like this.
 
 ```text
 INSTAGRAM_SOURCE=gallery-dl
