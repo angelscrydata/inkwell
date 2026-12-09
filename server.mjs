@@ -33,6 +33,8 @@ const types = {
 };
 let postsWriteQueue = Promise.resolve();
 let cacheWriteQueue = Promise.resolve();
+const manualRefreshCooldownMs = 5 * 60_000;
+let manualRefreshAvailableAt = 0;
 
 function sendJson(response, status, value) {
   response.writeHead(status, {
@@ -438,6 +440,26 @@ createServer(async (request, response) => {
     } catch (error) {
       sendJson(response, 500, { error: error.message || "Could not open the Instagram login window." });
     }
+    return;
+  }
+
+  if (url.pathname === "/api/instagram/refresh") {
+    if (request.method === "GET") {
+      sendJson(response, 200, { availableAt: manualRefreshAvailableAt });
+      return;
+    }
+    if (request.method === "POST") {
+      const now = Date.now();
+      if (now < manualRefreshAvailableAt) {
+        response.setHeader("retry-after", Math.ceil((manualRefreshAvailableAt - now) / 1000));
+        sendJson(response, 429, { availableAt: manualRefreshAvailableAt });
+        return;
+      }
+      manualRefreshAvailableAt = now + manualRefreshCooldownMs;
+      sendJson(response, 200, { availableAt: manualRefreshAvailableAt });
+      return;
+    }
+    sendJson(response, 405, { error: "Method not allowed" });
     return;
   }
 

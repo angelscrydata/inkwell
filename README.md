@@ -36,6 +36,8 @@ A refresh can take a couple of minutes, especially with a bigger library. The ap
 
 Open inkwell, click **Find new posts**, and leave the tab open while you do something else. The feed updates automatically when the check finishes. The bar shows how many new posts loaded and, if the counts differ, how many are on the page you’re viewing. You can keep browsing your cached posts while it checks.
 
+Manual refreshes can start at most once every five minutes while inkwell is running. The button shows when the next check is available.
+
 ## Run it locally
 
 You’ll need [Node.js 22.9 or newer](https://nodejs.org/api/cli.html#--env-file-if-existsfile). Set up the Python environment once in the project folder.

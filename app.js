@@ -16,6 +16,9 @@ const queuedArtists = new Set();
 let activeArtistDownloads = 0;
 const maxConcurrentArtistDownloads = 3;
 let refreshRun = null;
+let startingManualRefresh = false;
+let manualRefreshAvailableAt = 0;
+let refreshCooldownTimer;
 let lastRefresh = null;
 const pendingPosts = new Map();
 let loadingOlderPosts = false;
@@ -932,7 +935,7 @@ function setArtistStatus(message, error = false) {
 
 function updateDownloadStatus() {
   const busy = Boolean(queuedArtists.size || loadingOlderPosts);
-  $("#refreshArtistsButton").disabled = busy;
+  updateRefreshButton();
   $("#loadMoreButton").disabled = busy;
   $("#refreshArtistsButton").textContent = refreshRun ? "Checking for posts…" : "Find new posts";
   if (refreshRun) {
@@ -946,6 +949,28 @@ function updateDownloadStatus() {
   } else if (queuedArtists.size) {
     setArtistStatus(`Downloading posts for ${queuedArtists.size} artist${queuedArtists.size === 1 ? "" : "s"}…`);
   }
+}
+
+function updateRefreshButton() {
+  clearTimeout(refreshCooldownTimer);
+  const remaining = manualRefreshAvailableAt - Date.now();
+  const button = $("#refreshArtistsButton");
+  const status = $("#refreshArtistsStatus");
+  button.disabled = Boolean(queuedArtists.size || loadingOlderPosts || startingManualRefresh || remaining > 0);
+  if (remaining <= 0) {
+    if (status.dataset.cooldown) {
+      status.textContent = "";
+      delete status.dataset.cooldown;
+    }
+    return;
+  }
+
+  const minutes = Math.ceil(remaining / 60_000);
+  const message = remaining < 60_000 ? "Ready in under 1 min" : `Ready in ${minutes} min`;
+  if (status.textContent !== message) status.textContent = message;
+  status.dataset.cooldown = "true";
+  const untilNextMinute = remaining % 60_000 || 60_000;
+  refreshCooldownTimer = setTimeout(updateRefreshButton, untilNextMinute + 1);
 }
 
 async function fetchAndCacheArtist(handle, quiet, force, refresh) {
@@ -1049,18 +1074,40 @@ function enqueueArtistDownload(handle, quiet = false, force = false, refresh = f
 }
 
 function startRefresh(manual) {
-  const handles = [...activeList().handles];
-  if (!handles.length) {
+  const listHandles = activeList().handles;
+  if (!listHandles.length) {
     $("#refreshArtistsStatus").textContent = "Add an artist first";
     return;
   }
+  const handles = listHandles.filter((handle) => !queuedArtists.has(handle));
+  if (!handles.length) return;
   $("#refreshArtistsStatus").textContent = "";
   lastRefresh = null;
   refreshRun = { total: handles.length, completed: 0, failures: 0, manual };
   handles.forEach((handle) => enqueueArtistDownload(handle, true, manual, true));
 }
 
-$("#refreshArtistsButton").addEventListener("click", () => startRefresh(true));
+$("#refreshArtistsButton").addEventListener("click", async () => {
+  if ($("#refreshArtistsButton").disabled) return;
+  const status = $("#refreshArtistsStatus");
+  if (!activeList().handles.length) {
+    status.textContent = "Add an artist first";
+    return;
+  }
+  startingManualRefresh = true;
+  updateRefreshButton();
+  try {
+    const response = await postJson("/api/instagram/refresh");
+    if (!response.ok && response.status !== 429) throw new Error("Couldn’t start refresh");
+    ({ availableAt: manualRefreshAvailableAt } = await response.json());
+    if (response.ok && !refreshRun) startRefresh(true);
+  } catch {
+    status.textContent = "Couldn’t start refresh";
+  } finally {
+    startingManualRefresh = false;
+    updateRefreshButton();
+  }
+});
 $("#dismissRefresh").addEventListener("click", () => {
   lastRefresh = null;
   $("#refreshBanner").hidden = true;
@@ -1122,6 +1169,12 @@ $("#artistTagInput").addEventListener("keydown", (event) => {
 try {
   await loadState();
   render();
+  fetch("/api/instagram/refresh", { cache: "no-store" }).then(async (response) => {
+    if (!response.ok) return;
+    const { availableAt } = await response.json();
+    manualRefreshAvailableAt = Math.max(manualRefreshAvailableAt, availableAt);
+    updateRefreshButton();
+  }).catch(() => {});
   refreshConnectionStatus().catch(() => {});
 } catch (error) {
   console.error(error);
