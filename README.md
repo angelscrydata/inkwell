@@ -59,7 +59,9 @@ The launcher can also live in **Applications**. Running the installer again upda
 
 Choose **Connect Instagram** in the sidebar and select a browser profile where you’re already signed in. Enter your password and two-factor code in Instagram itself.
 
-Inkwell reads Instagram session cookies from the selected browser profile and passes them to the local fetcher, `gallery-dl`, in a temporary file. It deletes that file after each fetch during normal operation. These cookies carry your signed-in session, so use a copy of inkwell and dependencies you trust. Automated fetching can trigger Instagram rate limits or account restrictions. See [Meta’s policy on automated collection](https://about.fb.com/news/2021/04/how-we-combat-scraping/).
+Inkwell reads Instagram session cookies from the selected browser profile and passes them to the local fetcher, `gallery-dl`, in a temporary file. It deletes that file after each fetch during normal operation. These cookies carry your signed-in session, so use a copy of inkwell and dependencies you trust.
+
+I’ve never run into any issues with Instagram at inkwell’s current fetch speed. Automated fetching can still trigger rate limits or account restrictions. See [Meta’s policy on automated collection](https://about.fb.com/news/2021/04/how-we-combat-scraping/).
 
 Paste handles into **Add / edit artists**, one per line. Accounts appear in your library straight away, and posts download for up to three accounts at a time, even after you close the dialog.
 
