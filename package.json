@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A chronological tattoo artist feed for the browser.",
+  "license": "MIT",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "dev": "node --env-file-if-exists=.env server.mjs",

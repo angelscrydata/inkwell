@@ -95,3 +95,7 @@ Apify can fetch recent public posts as an alternative to `gallery-dl`. inkwell s
 Keep the API token in the ignored `.env` file. The default actor is `apify/instagram-scraper`. Set `APIFY_ACTOR` in `.env` to override it.
 
 </details>
+
+## License
+
+The inkwell code is [MIT licensed](LICENSE). The bundled Pirata One font is distributed under the [SIL Open Font License](assets/fonts/OFL-Pirata-One.txt).
