@@ -1,15 +1,29 @@
 #!/bin/zsh
 
-CONTENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PROJECT_LINK="$CONTENTS_DIR/Resources/project-root"
-PROJECT_DIR="$(readlink "$PROJECT_LINK")"
+# A running server can be opened without accessing the project folder.
+if /usr/bin/curl --noproxy '*' --silent --fail --max-time 1 --output /dev/null http://127.0.0.1:4173/api/state; then
+  exec /usr/bin/open http://127.0.0.1:4173
+fi
 
-if [[ ! -d "$PROJECT_DIR" ]]; then
-  osascript -e 'display alert "inkwell could not find its project folder." message "Re-run scripts/install-macos-launcher.sh from the project folder."'
+CONTENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT_DIR=""
+if [[ -r "$CONTENTS_DIR/Resources/project-path" ]]; then
+  IFS= read -r PROJECT_DIR < "$CONTENTS_DIR/Resources/project-path"
+fi
+
+if [[ -z "$PROJECT_DIR" ]]; then
+  /usr/bin/osascript -e 'display alert "inkwell could not find its project folder." message "Re-run scripts/install-macos-launcher.sh from the project folder."'
   exit 1
 fi
 
-if ! "$PROJECT_DIR/.venv/bin/python" "$PROJECT_DIR/scripts/launcher.py" >> "$PROJECT_DIR/.tattoo-feed.log" 2>&1; then
-  /usr/bin/osascript -e 'display alert "inkwell couldn’t start." message "Open .tattoo-feed.log in the project folder for details."'
+LOG_DIR="$HOME/Library/Logs"
+mkdir -p "$LOG_DIR" || exit 1
+if ! /usr/bin/head -c 1 "$PROJECT_DIR/scripts/launcher.py" >/dev/null 2>>"$LOG_DIR/inkwell.log"; then
+  /usr/bin/osascript -e 'display alert "inkwell couldn’t open its project folder." message "If macOS asks to access Documents, choose Allow. Check System Settings → Privacy & Security → Files and Folders, or check that the project folder is still in place."'
+  exit 1
+fi
+
+if ! "$PROJECT_DIR/.venv/bin/python" "$PROJECT_DIR/scripts/launcher.py" >> "$LOG_DIR/inkwell.log" 2>&1; then
+  /usr/bin/osascript -e 'display alert "inkwell couldn’t start." message "Open inkwell.log in your user Library → Logs folder for details."'
   exit 1
 fi

@@ -53,6 +53,8 @@ npm start
 
 Open [http://localhost:4173](http://localhost:4173). On macOS, you can also run `./scripts/install-macos-launcher.sh` and double-click **inkwell** on your Desktop.
 
+The launcher can also live in **Applications**. Running the installer again updates a moved copy linked to this project. If macOS asks for access to the project’s Documents folder on a cold start, choose **Allow** so the launcher can start the local server.
+
 ## Connect Instagram
 
 Choose **Connect Instagram** in the sidebar and select a browser profile where you’re already signed in. The local fetcher, `gallery-dl`, uses that session to fetch public posts. Enter your Instagram credentials in Instagram itself.
